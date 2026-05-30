@@ -1,0 +1,83 @@
+{
+	"pages": [ //pages数组中第一项表示应用启动页，参考：https://uniapp.dcloud.io/collocation/pages
+		{
+			"path": "pages/index/index",
+			"style": {
+				"navigationBarTitleText": "uni-app"
+			}
+		},
+		{
+			"path" : "pages/login/login",
+			"style" : 
+			{
+				"navigationBarTitleText" : "登录",
+				"enablePullDownRefresh" : false
+			}
+		},
+		{
+			"path" : "pages/device/device",
+			"style" : 
+			{
+				"navigationBarTitleText" : "我的设备",
+				"enablePullDownRefresh" : false
+			}
+		},
+		{
+			"path" : "pages/user/user",
+			"style" : 
+			{
+				"navigationBarTitleText" : "",
+				"enablePullDownRefresh" : false
+			}
+		},
+		{
+			"path" : "pages/data/data",
+			"style" : 
+			{
+				"navigationBarTitleText" : "数据",
+				"enablePullDownRefresh" : false
+			}
+		},
+		{
+			"path" : "pages/detail/detail",
+			"style" : 
+			{
+				"navigationBarTitleText" : "",
+				"enablePullDownRefresh" : false
+			}
+		}
+	],
+	"tabBar": {
+		"color": "#333333",
+		"selectedColor": "#233a58",
+		"borderStyle": "black",
+		"backgroundColor": "#fff",
+		"height": "60px",
+		"list": [
+			{
+				"pagePath": "pages/index/index",
+				"iconPath": "static/index.png",
+				"selectedIconPath": "static/index1.png"
+			}, {
+				"pagePath": "pages/data/data",
+				"iconPath": "static/data.png",
+				"selectedIconPath": "static/data1.png"
+			}, {
+				"pagePath": "pages/detail/detail",
+				"iconPath": "static/detail.png",
+				"selectedIconPath": "static/detail1.png"
+			}, {
+				"pagePath": "pages/device/device",
+				"iconPath": "static/device.png",
+				"selectedIconPath": "static/device1.png"
+			}
+		]
+	},
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "uni-app",
+		"navigationBarBackgroundColor": "#F8F8F8",
+		"backgroundColor": "#F3F3F3"
+	},
+	"uniIdRouter": {}
+}
