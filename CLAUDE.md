@@ -104,6 +104,13 @@ Set both to `false` when connecting real hardware.
 
 WebSocket: `ws://localhost:3000/ws` — pushes `{ type: 'data', payload: {...} }` on every update.
 
+## Git Workflow
+
+- Remote: `https://github.com/Gamesome666/fulvshou.git` (branch: `main`)
+- Commit message format: `type: 简短中文描述` (e.g. `feat: 添加心率异常报警`, `fix: 修复体温数据绑定`)
+- **Before every commit**: if the changes affect project structure, API, config, or features, update `README.md` first, then commit code + README together. Do NOT commit code changes without updating docs when relevant.
+- Push after each commit: `git push`
+
 ## Not Yet Implemented
 
 - Login/authentication (login page is UI-only, no routing guard)
