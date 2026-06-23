@@ -20,9 +20,18 @@ export function getHeartRateClass(val) {
 }
 
 /**
- * 体温状态判断
- * @param {Number} val 体温值
+ * 血氧状态判断
+ * @param {Number} val 血氧值 (%)
  * @returns {String} 'low' | 'high' | 'normal'
+ */
+export function getBloodOxygenClass(val) {
+	if (val < 95) return 'low';
+	if (val > 100) return 'high';
+	return 'normal';
+}
+
+/**
+ * 体温状态判断（保留兼容）
  */
 export function getTempClass(val) {
 	if (val < 36.0) return 'low';

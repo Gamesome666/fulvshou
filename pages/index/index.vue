@@ -1,20 +1,18 @@
 <script setup>
 import { ref, watch, onMounted } from 'vue';
 import { useStore } from '@/utils/store.js';
-import { getHeartRateClass, getTempClass } from '@/utils/tool.js';
+import { getHeartRateClass, getBloodOxygenClass } from '@/utils/tool.js';
 
 const store = useStore();
 const searchContent = ref('');
 
-// 设备状态数据
 const heartRate = ref(72);
-const temperature = ref(36.5);
+const bloodOxygen = ref(98);
 const status = ref('正常');
-const deviceName = ref('健康手环-01');
+const deviceName = ref('Weart MAX30102');
 const online = ref(true);
 const lastUpdate = ref('');
 
-// 格式化时间
 function formatTime(ts) {
   const d = new Date(ts);
   const h = String(d.getHours()).padStart(2, '0');
@@ -23,25 +21,21 @@ function formatTime(ts) {
   return `${h}:${m}:${s}`;
 }
 
-// 数据同步：从 store 拷贝到本地 ref
 function syncFromStore() {
   const data = store.state.deviceData;
   heartRate.value = data.heartRate;
-  temperature.value = data.temperature;
+  bloodOxygen.value = data.bloodOxygen;
   status.value = data.status;
   deviceName.value = data.deviceName;
   online.value = data.online;
   lastUpdate.value = formatTime(data.timestamp);
 }
 
-// 响应式监听 store 变化
 watch(() => store.state.deviceData, () => {
   syncFromStore();
 }, { deep: true });
 
 onMounted(() => {
-  store.connectWebSocket();
-  store.fetchLatestData();
   syncFromStore();
 });
 </script>
@@ -54,7 +48,6 @@ onMounted(() => {
       <uni-search-bar v-model="searchContent" placeholder="搜索设备"></uni-search-bar>
     </view>
 
-    <!-- 设备状态概览 -->
     <view class="device-box">
       <main-title title="设备状态" :subTitle="online ? '在线' : '离线'" />
       <view class="menu">
@@ -69,8 +62,8 @@ onMounted(() => {
           <view class="icon-bg" style="background: #d8f2ed;">
             <image class="icon" src="@/common/icon/temperature.png"></image>
           </view>
-          <text class="describe">体温</text>
-          <text class="value" :class="getTempClass(temperature)">{{ temperature }}°C</text>
+          <text class="describe">血氧</text>
+          <text class="value" :class="getBloodOxygenClass(bloodOxygen)">{{ bloodOxygen }}%</text>
         </view>
         <view class="menu-item">
           <view class="icon-bg" style="background: #d3f2fc;">
@@ -83,13 +76,12 @@ onMounted(() => {
           <view class="icon-bg" style="background: #dce4ff;">
             <image class="icon" src="@/common/icon/position.png"></image>
           </view>
-          <text class="describe">位置</text>
-          <text class="value">已连接</text>
+          <text class="describe">设备</text>
+          <text class="value">MAX30102</text>
         </view>
       </view>
     </view>
 
-    <!-- 详细数据卡片 -->
     <view class="detail-box">
       <view class="detail-item">
         <main-title title="心率" />
@@ -105,14 +97,14 @@ onMounted(() => {
       </view>
 
       <view class="detail-item">
-        <main-title title="体温" />
+        <main-title title="血氧" />
         <view class="data-card">
           <view class="card-value">
-            <text class="big-num" :class="getTempClass(temperature)">{{ temperature }}</text>
-            <text class="unit">°C</text>
+            <text class="big-num" :class="getBloodOxygenClass(bloodOxygen)">{{ bloodOxygen }}</text>
+            <text class="unit">%</text>
           </view>
           <view class="card-range">
-            <text class="range-text">正常范围: 36.0-37.3°C</text>
+            <text class="range-text">正常范围: 95-100%</text>
           </view>
         </view>
       </view>

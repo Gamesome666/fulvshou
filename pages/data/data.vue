@@ -1,55 +1,47 @@
 <script setup>
 import { ref, watch, onMounted, computed } from 'vue';
 import { useStore } from '@/utils/store.js';
-import { getHeartRateClass, getTempClass } from '@/utils/tool.js';
+import { getHeartRateClass, getBloodOxygenClass } from '@/utils/tool.js';
 
 const store = useStore();
 const week = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
-// 当前选中日期
 const activeIndex = ref(3);
 
-// 实时数据
 const heartRate = ref(72);
-const temperature = ref(36.5);
+const bloodOxygen = ref(98);
 const status = ref('正常');
-const battery = ref(85);
+const battery = ref(100);
 
-// 历史数据
 const history = ref([]);
 
-// 生成日期数字
 function getDayNum(offset) {
   const d = new Date();
   d.setDate(d.getDate() - (3 - offset));
   return d.getDate();
 }
 
-// 心率平均值
 const avgHeartRate = computed(() => {
   if (history.value.length === 0) return heartRate.value;
   const sum = history.value.reduce((a, b) => a + b.heartRate, 0);
   return Math.round(sum / history.value.length);
 });
 
-// 体温平均值（返回数字类型，保持与 avgHeartRate 一致）
-const avgTemperature = computed(() => {
-  if (history.value.length === 0) return temperature.value;
-  const sum = history.value.reduce((a, b) => a + b.temperature, 0);
-  return parseFloat((sum / history.value.length).toFixed(1));
+const avgBloodOxygen = computed(() => {
+  if (history.value.length === 0) return bloodOxygen.value;
+  const sum = history.value.reduce((a, b) => a + b.bloodOxygen, 0);
+  return Math.round(sum / history.value.length);
 });
 
-// 数据同步：从 store 拷贝到本地 ref
 function syncFromStore() {
   const data = store.state.deviceData;
   heartRate.value = data.heartRate;
-  temperature.value = data.temperature;
+  bloodOxygen.value = data.bloodOxygen;
   status.value = data.status;
   battery.value = data.battery;
   history.value = [...store.state.history];
 }
 
-// 响应式监听 store 变化
 watch(() => store.state.deviceData, () => {
   syncFromStore();
 }, { deep: true });
@@ -59,7 +51,6 @@ watch(() => store.state.history, () => {
 }, { deep: true });
 
 onMounted(() => {
-  store.connectWebSocket();
   syncFromStore();
 });
 </script>
@@ -68,7 +59,6 @@ onMounted(() => {
   <view class="data-page">
     <top showDate />
 
-    <!-- 日期选择栏 -->
     <view class="date-bar">
       <view
         v-for="i in 7"
@@ -81,7 +71,6 @@ onMounted(() => {
       </view>
     </view>
 
-    <!-- 数据总览 -->
     <view class="data-overall">
       <view class="list">
         <view class="list-item">
@@ -94,8 +83,8 @@ onMounted(() => {
         <view class="list-item">
           <image class="icon" src="@/common/icon/temperature.png"></image>
           <view class="info">
-            <text class="txt">体温</text>
-            <text class="val" :class="getTempClass(temperature)">{{ temperature }}°C</text>
+            <text class="txt">血氧</text>
+            <text class="val" :class="getBloodOxygenClass(bloodOxygen)">{{ bloodOxygen }}%</text>
           </view>
         </view>
         <view class="list-item">
@@ -107,7 +96,6 @@ onMounted(() => {
         </view>
       </view>
 
-      <!-- 简易趋势图 -->
       <view class="mini-chart">
         <view class="chart-title">心率趋势</view>
         <view class="chart-bars">
@@ -126,7 +114,6 @@ onMounted(() => {
       </view>
     </view>
 
-    <!-- 详细数据 -->
     <view class="detail-data">
       <view class="detail-item">
         <image class="icon" src="@/common/icon/heart.png"></image>
@@ -141,11 +128,11 @@ onMounted(() => {
       <view class="detail-item">
         <image class="icon" src="@/common/icon/temperature.png"></image>
         <view class="data">
-          <text class="value" :class="getTempClass(temperature)">{{ temperature }}</text>
-          <text class="unit">°C</text>
+          <text class="value" :class="getBloodOxygenClass(bloodOxygen)">{{ bloodOxygen }}</text>
+          <text class="unit">%</text>
         </view>
         <view class="extra">
-          <text class="avg">平均 {{ avgTemperature }}°C</text>
+          <text class="avg">平均 {{ avgBloodOxygen }}%</text>
         </view>
       </view>
       <view class="detail-item">

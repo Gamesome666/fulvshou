@@ -5,7 +5,7 @@ import { useStore } from '@/utils/store.js';
 const store = useStore();
 
 // 当前查看的指标类型
-const currentType = ref('heartRate'); // heartRate | temperature
+const currentType = ref('heartRate'); // heartRate | bloodOxygen
 const timeRange = ref('day'); // day | week | month
 
 // 实时数据
@@ -17,7 +17,7 @@ const history = ref([]);
 // 指标配置
 const metrics = {
   heartRate: { name: '心率', unit: 'BPM', icon: '/common/icon/heart.png', min: 40, max: 140, normalMin: 60, normalMax: 100 },
-  temperature: { name: '体温', unit: '°C', icon: '/common/icon/temperature.png', min: 35, max: 40, normalMin: 36.0, normalMax: 37.3 },
+  bloodOxygen: { name: '血氧', unit: '%', icon: '/common/icon/temperature.png', min: 80, max: 100, normalMin: 95, normalMax: 100 },
 };
 
 const currentMetric = computed(() => metrics[currentType.value]);
@@ -29,8 +29,8 @@ function calcAvg() {
     const sum = history.value.reduce((a, b) => a + b.heartRate, 0);
     avgValue.value = Math.round(sum / history.value.length);
   } else {
-    const sum = history.value.reduce((a, b) => a + b.temperature, 0);
-    avgValue.value = (sum / history.value.length).toFixed(1);
+    const sum = history.value.reduce((a, b) => a + b.bloodOxygen, 0);
+    avgValue.value = Math.round(sum / history.value.length);
   }
 }
 
@@ -63,8 +63,8 @@ function syncFromStore() {
     currentValue.value = data.heartRate;
     unit.value = 'BPM';
   } else {
-    currentValue.value = data.temperature;
-    unit.value = '°C';
+    currentValue.value = data.bloodOxygen;
+    unit.value = '%';
   }
   history.value = [...store.state.history];
   calcAvg();
@@ -85,7 +85,6 @@ watch(() => store.state.history, () => {
 }, { deep: true });
 
 onMounted(() => {
-  store.connectWebSocket();
   syncFromStore();
 });
 </script>
@@ -98,8 +97,8 @@ onMounted(() => {
         <uni-icons type="left" size="30"></uni-icons>
         <text>详情</text>
       </view>
-      <view class="switch" @click="switchMetric(currentType === 'heartRate' ? 'temperature' : 'heartRate')">
-        切换{{ currentType === 'heartRate' ? '体温' : '心率' }}
+      <view class="switch" @click="switchMetric(currentType === 'heartRate' ? 'bloodOxygen' : 'heartRate')">
+        切换{{ currentType === 'heartRate' ? '血氧' : '心率' }}
       </view>
     </view>
 
@@ -126,7 +125,7 @@ onMounted(() => {
           </view>
           <view class="data">
             <text class="data-value" v-if="currentType === 'heartRate'">{{ item.heartRate }}</text>
-            <text class="data-value" v-else>{{ item.temperature }}</text>
+            <text class="data-value" v-else>{{ item.bloodOxygen }}</text>
             <text class="data-unit">{{ currentMetric.unit }}</text>
           </view>
           <view class="time">
@@ -151,7 +150,7 @@ onMounted(() => {
               :style="{
                 height: clamp(currentType === 'heartRate'
                   ? ((item.heartRate - currentMetric.min) / (currentMetric.max - currentMetric.min) * 100)
-                  : ((item.temperature - currentMetric.min) / (currentMetric.max - currentMetric.min) * 100), 0, 100) + '%'
+                  : ((item.bloodOxygen - currentMetric.min) / (currentMetric.max - currentMetric.min) * 100), 0, 100) + '%'
               }"
             ></view>
           </view>

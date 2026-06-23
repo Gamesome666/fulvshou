@@ -3,9 +3,9 @@ import { useStore } from './utils/store.js';
 
 export default {
   onLaunch: function() {
-    console.log('App Launch - 福禄寿健康监测');
+    console.log('App Launch - 福禄寿健康监测 (OneNET/weart)');
     const store = useStore();
-    store.connectWebSocket();
+    store.initApp();
   },
   onShow: function() {
     console.log('App Show');

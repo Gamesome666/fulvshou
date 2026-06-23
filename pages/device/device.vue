@@ -10,10 +10,10 @@ function onClickItem(e) {
 }
 
 // 设备数据（从 store 同步）
-const devices = ref(store.state.devices.map(d => ({ ...d, heartRate: '--', temperature: '--' })));
+const devices = ref(store.state.devices.map(d => ({ ...d, heartRate: '--', bloodOxygen: '--' })));
 
 // 默认设备数据，用于空值保护
-const defaultDevice = { name: '未知设备', online: false, heartRate: '--', temperature: '--', battery: 0 };
+const defaultDevice = { name: '未知设备', online: false, heartRate: '--', bloodOxygen: '--', battery: 0 };
 
 // 安全获取设备数据
 function getDevice(index) {
@@ -35,7 +35,7 @@ function syncFromStore() {
       battery: data.battery,
       online: data.online,
       heartRate: data.heartRate,
-      temperature: data.temperature,
+      bloodOxygen: data.bloodOxygen,
       name: data.deviceName,
     };
   }
@@ -51,7 +51,6 @@ watch(() => store.state.devices, () => {
 }, { deep: true });
 
 onMounted(() => {
-  store.connectWebSocket();
   syncFromStore();
 });
 </script>
@@ -90,9 +89,9 @@ onMounted(() => {
           <view class="card-icon" style="background: #d8f2ed;">
             <image class="icon" src="@/common/icon/temperature.png"></image>
           </view>
-          <text class="card-label">体温</text>
-          <text class="card-value">{{ getDevice(0).temperature }}</text>
-          <text class="card-unit">°C</text>
+          <text class="card-label">血氧</text>
+          <text class="card-value">{{ getDevice(0).bloodOxygen }}</text>
+          <text class="card-unit">%</text>
         </view>
       </view>
 
@@ -139,9 +138,9 @@ onMounted(() => {
           <view class="card-icon" style="background: #f0f0f0;">
             <image class="icon" src="@/common/icon/temperature.png"></image>
           </view>
-          <text class="card-label">体温</text>
-          <text class="card-value">{{ getDevice(1).temperature }}</text>
-          <text class="card-unit">°C</text>
+          <text class="card-label">血氧</text>
+          <text class="card-value">{{ getDevice(1).bloodOxygen }}</text>
+          <text class="card-unit">%</text>
         </view>
       </view>
 

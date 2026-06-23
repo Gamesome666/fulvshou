@@ -1,39 +1,47 @@
 /**
  * 服务器配置文件
- * ⚠️ 标记为 TODO 的项需要用户根据实际情况填写
+ * 已对接 weart 硬件（STM32 + MAX30102 + ESP8266 + OneNET）
+ *
+ * OneNET Master-APIkey 获取：
+ *   控制台 → 产品管理 → Uv9oz0ubQZ → 产品详情 → Master-APIkey
  */
 module.exports = {
-  // 服务器端口
   port: 3000,
 
-  // MQTT 配置
-  mqtt: {
-    // TODO: 填写你的 MQTT Broker 地址
-    // 示例: 'mqtt://broker.emqx.io:1883'
-    brokerUrl: 'mqtt://localhost:1883',
+  dataSource: 'weart',
 
-    // TODO: 填写 MQTT 用户名（如不需要认证可留空）
-    username: '',
+  onenet: {
+    productId: 'Uv9oz0ubQZ',
+    deviceName: 'max30102',
 
-    // TODO: 填写 MQTT 密码
-    password: '',
+    // 设备密钥（用于重新生成 token，见 onenet-auth.js）
+    deviceSecret: 'c1NZbE1WU1hrMk5xN085SXc2YU5tYzV1NHVjVTNMVVc=',
 
-    // TODO: 填写硬件发布的话题（Topic）
-    // 示例: 'device/health/data'
-    topic: 'device/fulvshou/data',
+    // 新版 OneNET API 必须使用 Authorization（onenet.txt 中的 token）
+    authorization:
+      'version=2018-10-31&res=products%2FUv9oz0ubQZ%2Fdevices%2Fmax30102&et=1848906885&method=md5&sign=QhD%2FD7ufF8Ee0ByxVzo%2BuQ%3D%3D',
 
-    // 客户端 ID（自动生成，一般不用改）
-    clientId: 'fulvshou_server_' + Math.random().toString(16).substring(2, 10),
+    // 旧版 api-key 鉴权（新版 API 不支持，留空即可）
+    apiKey: '',
+
+    pollInterval: 5000,
   },
 
-  // WebSocket 配置
+  mqtt: {
+    brokerUrl: 'mqtt://mqtts.heclouds.com:1883',
+    productId: 'Uv9oz0ubQZ',
+    deviceName: 'max30102',
+    topic: '$sys/Uv9oz0ubQZ/max30102/thing/property/post',
+    clientId: 'fulvshou_server_' + Math.random().toString(16).substring(2, 10),
+    username: 'Uv9oz0ubQZ',
+    password: 'version=2018-10-31&res=products%2FUv9oz0ubQZ%2Fdevices%2Fmax30102&et=1848906885&method=md5&sign=QhD%2FD7ufF8Ee0ByxVzo%2BuQ%3D%3D',
+    enabled: false,
+  },
+
   websocket: {
     path: '/ws',
   },
 
-  // 模拟数据开关（开发阶段使用，接入真实硬件后设为 false）
-  useMockData: true,
-
-  // 模拟数据间隔（毫秒）
-  mockInterval: 3000,
+  useMockData: false,
+  mockInterval: 5000,
 };

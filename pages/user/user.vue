@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, watch, onMounted } from 'vue';
 import { useStore } from '@/utils/store.js';
 import gender from "/common/icon/gender.png";
 import shield from "/common/icon/shield.png";
@@ -7,23 +7,31 @@ import users from "/common/icon/users.png";
 
 const store = useStore();
 
-// 用户信息
 const nickname = ref('用户');
 const userGender = ref('未设置');
 const guardians = ref(1);
-const deviceCount = ref(3);
-
-// 设备列表（从 store 同步）
+const deviceCount = ref(1);
 const deviceList = ref([]);
 
-onMounted(() => {
-  // 加载用户数据
+function syncFromStore() {
   const user = store.state.user;
   nickname.value = user.nickname;
   userGender.value = user.gender;
   guardians.value = user.guardians;
   deviceCount.value = store.state.devices.length;
   deviceList.value = store.state.devices.map(d => ({ id: d.id, name: d.name, online: d.online }));
+}
+
+watch(() => store.state.user, () => {
+  syncFromStore();
+}, { deep: true });
+
+watch(() => store.state.devices, () => {
+  syncFromStore();
+}, { deep: true });
+
+onMounted(() => {
+  syncFromStore();
 });
 </script>
 

@@ -4,60 +4,73 @@ const WebSocket = require('ws');
 const mqtt = require('mqtt');
 const cors = require('cors');
 const config = require('./config');
+const { parseWeartData, generateWeartMockRaw } = require('./weart-parser');
+const { startPolling, setDeviceProperty } = require('./onenet-client');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// ============ 数据存储 ============
 let latestData = {
-  heartRate: 72,
-  temperature: 36.5,
-  status: '正常',
-  battery: 85,
-  deviceName: '健康手环-01',
-  online: true,
+  heartRate: 0,
+  bloodOxygen: 0,
+  status: '等待数据',
+  battery: 100,
+  deviceName: 'Weart MAX30102',
+  online: false,
   timestamp: Date.now(),
 };
 
-// 历史数据（最近 50 条）
 const historyData = [];
-
-// ============ MQTT 连接 ============
+let onenetPollTimer = null;
 let mqttClient = null;
 
+function connectOneNET() {
+  if (config.useMockData) return;
+
+  onenetPollTimer = startPolling(
+    config.onenet,
+    (data) => {
+      console.log('[OneNET] 收到设备数据:', data);
+      updateData(data);
+    },
+    (err) => {
+      console.error('[OneNET] 轮询失败:', err.message);
+    },
+  );
+}
+
 function connectMQTT() {
-  if (config.useMockData) {
-    console.log('[MQTT] 使用模拟数据模式，跳过 MQTT 连接');
+  if (config.useMockData || !config.mqtt.enabled) {
+    if (!config.useMockData && !config.mqtt.enabled) {
+      console.log('[MQTT] 已禁用，使用 OneNET HTTP 轮询 + /api/weart/data 接收数据');
+    }
     return;
   }
 
   console.log(`[MQTT] 正在连接: ${config.mqtt.brokerUrl}`);
 
-  const options = {};
-  if (config.mqtt.username) {
-    options.username = config.mqtt.username;
-    options.password = config.mqtt.password;
-  }
-
-  mqttClient = mqtt.connect(config.mqtt.brokerUrl, options);
+  mqttClient = mqtt.connect(config.mqtt.brokerUrl, {
+    clientId: config.mqtt.clientId,
+    username: config.mqtt.username,
+    password: config.mqtt.password,
+    clean: true,
+  });
 
   mqttClient.on('connect', () => {
     console.log('[MQTT] 连接成功');
     mqttClient.subscribe(config.mqtt.topic, (err) => {
-      if (err) {
-        console.error('[MQTT] 订阅失败:', err.message);
-      } else {
-        console.log(`[MQTT] 已订阅话题: ${config.mqtt.topic}`);
-      }
+      if (err) console.error('[MQTT] 订阅失败:', err.message);
+      else console.log(`[MQTT] 已订阅: ${config.mqtt.topic}`);
     });
   });
 
   mqttClient.on('message', (topic, message) => {
     try {
-      const data = JSON.parse(message.toString());
-      console.log('[MQTT] 收到数据:', data);
-      updateData(data);
+      const raw = JSON.parse(message.toString());
+      console.log('[MQTT] 收到原始数据:', raw);
+      const data = parseWeartData(raw);
+      if (data) updateData(data);
     } catch (e) {
       console.error('[MQTT] 数据解析失败:', e.message);
     }
@@ -66,17 +79,12 @@ function connectMQTT() {
   mqttClient.on('error', (err) => {
     console.error('[MQTT] 连接错误:', err.message);
   });
-
-  mqttClient.on('close', () => {
-    console.log('[MQTT] 连接已断开');
-  });
 }
 
-// ============ 数据更新 ============
 function updateData(data) {
   latestData = {
     heartRate: data.heartRate ?? latestData.heartRate,
-    temperature: data.temperature ?? latestData.temperature,
+    bloodOxygen: data.bloodOxygen ?? latestData.bloodOxygen,
     status: data.status ?? latestData.status,
     battery: data.battery ?? latestData.battery,
     deviceName: data.deviceName ?? latestData.deviceName,
@@ -84,47 +92,46 @@ function updateData(data) {
     timestamp: Date.now(),
   };
 
-  // 保存历史
   historyData.push({ ...latestData });
-  if (historyData.length > 50) {
-    historyData.shift();
-  }
+  if (historyData.length > 50) historyData.shift();
 
-  // 通过 WebSocket 推送给前端
   broadcastData(latestData);
 }
 
-// ============ 模拟数据生成 ============
 function startMockData() {
   if (!config.useMockData) return;
 
   console.log(`[MOCK] 模拟数据已启动，每 ${config.mockInterval}ms 推送一次`);
 
   setInterval(() => {
-    const mockData = {
-      heartRate: Math.floor(60 + Math.random() * 40),        // 60-100
-      temperature: +(36.0 + Math.random() * 1.5).toFixed(1), // 36.0-37.5
-      status: ['正常', '运动中', '休息中', '正常'][Math.floor(Math.random() * 4)],
-      battery: Math.floor(70 + Math.random() * 30),          // 70-100
-      deviceName: '健康手环-01',
-      online: true,
-    };
+    const mockData = parseWeartData(generateWeartMockRaw());
+    console.log('[MOCK] weart 模拟数据:', mockData);
     updateData(mockData);
   }, config.mockInterval);
 }
 
-// ============ HTTP API ============
-// 获取最新数据
+app.get('/api/health', (req, res) => {
+  res.json({
+    code: 0,
+    data: {
+      status: 'ok',
+      dataSource: config.dataSource,
+      mock: config.useMockData,
+      onenetConfigured: !!(config.onenet.apiKey || config.onenet.authorization),
+      deviceOnline: latestData.online,
+      lastUpdate: latestData.timestamp,
+    },
+  });
+});
+
 app.get('/api/data', (req, res) => {
   res.json({ code: 0, data: latestData });
 });
 
-// 获取历史数据
 app.get('/api/data/history', (req, res) => {
   res.json({ code: 0, data: historyData });
 });
 
-// 获取设备信息
 app.get('/api/device', (req, res) => {
   res.json({
     code: 0,
@@ -137,50 +144,73 @@ app.get('/api/device', (req, res) => {
   });
 });
 
-// 获取设备列表
 app.get('/api/devices', (req, res) => {
+  const deviceLabel = `Weart ${config.onenet.deviceName.toUpperCase()}`;
   res.json({
     code: 0,
     data: [
-      { id: 1, name: '健康手环-01', battery: latestData.battery, online: latestData.online },
-      { id: 2, name: '健康手环-02', battery: 62, online: false },
-      { id: 3, name: '智能手表-01', battery: 91, online: true },
+      {
+        id: 1,
+        name: latestData.deviceName || deviceLabel,
+        battery: latestData.battery,
+        online: latestData.online,
+      },
     ],
   });
 });
 
-// 获取用户信息
 app.get('/api/user', (req, res) => {
   res.json({
     code: 0,
     data: {
-      // TODO: 替换为真实用户信息
       nickname: '用户',
       gender: '未设置',
       guardians: 1,
-      devices: 3,
+      devices: 1,
       avatar: '',
     },
   });
 });
 
-// 手动推送数据（测试用）
 app.post('/api/data', (req, res) => {
-  updateData(req.body);
+  updateData(parseWeartData(req.body) || req.body);
   res.json({ code: 0, message: '数据已更新' });
 });
 
-// ============ WebSocket ============
+app.post('/api/weart/data', (req, res) => {
+  const data = parseWeartData(req.body);
+  if (!data) {
+    return res.json({ code: 1, message: '数据格式错误，需要 OneNET 物模型格式' });
+  }
+  console.log('[Webhook] 收到 weart 数据:', data);
+  updateData(data);
+  res.json({ code: 0, message: 'weart 数据已更新', data });
+});
+
+app.post('/api/weart/led', async (req, res) => {
+  const on = req.body.on === true || req.body.on === 'on' || req.body.LED === 'on';
+  const value = on ? 'on' : 'off';
+
+  if (!config.onenet.apiKey && !config.onenet.authorization) {
+    return res.json({ code: 1, message: '未配置 OneNET authorization，无法下发 LED 控制' });
+  }
+
+  try {
+    await setDeviceProperty(config.onenet, { LED: value });
+    res.json({ code: 0, message: `LED 已设为 ${value}` });
+  } catch (err) {
+    console.error('[OneNET] LED 下发失败:', err.message);
+    res.json({ code: 1, message: err.message });
+  }
+});
+
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server, path: config.websocket.path });
-
 const clients = new Set();
 
 wss.on('connection', (ws) => {
   console.log('[WS] 新客户端连接，当前连接数:', clients.size + 1);
   clients.add(ws);
-
-  // 连接后立即推送最新数据
   ws.send(JSON.stringify({ type: 'data', payload: latestData }));
 
   ws.on('close', () => {
@@ -203,15 +233,35 @@ function broadcastData(data) {
   });
 }
 
-// ============ 启动服务器 ============
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`[ERROR] 端口 ${config.port} 已被占用，请先关闭占用进程或修改 config.port`);
+  } else {
+    console.error('[ERROR]', err.message);
+  }
+  process.exit(1);
+});
+
 server.listen(config.port, () => {
   console.log('========================================');
-  console.log(`  福禄寿健康监测后端已启动`);
+  console.log('  福禄寿健康监测后端已启动');
   console.log(`  HTTP:      http://localhost:${config.port}`);
   console.log(`  WebSocket: ws://localhost:${config.port}${config.websocket.path}`);
+  console.log(`  数据源:    ${config.dataSource} (weart MAX30102 / OneNET)`);
   console.log(`  模拟数据:  ${config.useMockData ? '开启' : '关闭'}`);
+  if (!config.useMockData) {
+    const hasKey = !!(config.onenet.apiKey || config.onenet.authorization);
+    console.log(`  OneNET:    ${hasKey ? 'HTTP 轮询已启用' : '未配置 apiKey，请配置或使用 /api/weart/data'}`);
+  }
   console.log('========================================');
 
+  connectOneNET();
   connectMQTT();
   startMockData();
+});
+
+process.on('SIGINT', () => {
+  if (onenetPollTimer) clearInterval(onenetPollTimer);
+  if (mqttClient) mqttClient.end();
+  process.exit(0);
 });
