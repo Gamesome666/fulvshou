@@ -31,7 +31,6 @@ function connectOneNET() {
   onenetPollTimer = startPolling(
     config.onenet,
     (data) => {
-      console.log('[OneNET] 收到设备数据:', data);
       updateData(data);
     },
     (err) => {
@@ -81,20 +80,50 @@ function connectMQTT() {
   });
 }
 
+function isDeviceOnline(data) {
+  if (data.online === false) return false;
+  if (data.online === true) return true;
+
+  const reportTime = data.reportTime ?? data.timestamp;
+  if (!reportTime) return false;
+
+  const threshold = config.onenet.offlineThresholdMs ?? 30000;
+  return Date.now() - reportTime < threshold;
+}
+
 function updateData(data) {
-  latestData = {
+  const reportTime = data.reportTime ?? data.timestamp ?? Date.now();
+  const online = isDeviceOnline({ ...data, reportTime });
+
+  // 云端轮询可能返回旧缓存，不覆盖更新的数据（如 /api/weart/data 或刚上报的 MQTT）
+  if (latestData.timestamp && reportTime < latestData.timestamp) {
+    return;
+  }
+
+  const next = {
     heartRate: data.heartRate ?? latestData.heartRate,
     bloodOxygen: data.bloodOxygen ?? latestData.bloodOxygen,
-    status: data.status ?? latestData.status,
+    status: online ? (data.status ?? latestData.status) : '设备离线',
     battery: data.battery ?? latestData.battery,
     deviceName: data.deviceName ?? latestData.deviceName,
-    online: data.online ?? latestData.online,
-    timestamp: Date.now(),
+    online,
+    timestamp: reportTime,
   };
 
+  const unchanged =
+    latestData.heartRate === next.heartRate &&
+    latestData.bloodOxygen === next.bloodOxygen &&
+    latestData.online === next.online &&
+    latestData.status === next.status &&
+    latestData.timestamp === next.timestamp;
+
+  if (unchanged) return;
+
+  latestData = next;
   historyData.push({ ...latestData });
   if (historyData.length > 50) historyData.shift();
 
+  console.log(`[Data] ${online ? '设备在线，数据已更新' : '设备离线'}:`, latestData);
   broadcastData(latestData);
 }
 
@@ -242,11 +271,13 @@ server.on('error', (err) => {
   process.exit(1);
 });
 
-server.listen(config.port, () => {
+server.listen(config.port, '0.0.0.0', () => {
+  const lan = config.lanHost || '172.20.10.5';
   console.log('========================================');
   console.log('  福禄寿健康监测后端已启动');
-  console.log(`  HTTP:      http://localhost:${config.port}`);
-  console.log(`  WebSocket: ws://localhost:${config.port}${config.websocket.path}`);
+  console.log(`  本机:      http://localhost:${config.port}`);
+  console.log(`  局域网:    http://${lan}:${config.port}`);
+  console.log(`  WebSocket: ws://${lan}:${config.port}${config.websocket.path}`);
   console.log(`  数据源:    ${config.dataSource} (weart MAX30102 / OneNET)`);
   console.log(`  模拟数据:  ${config.useMockData ? '开启' : '关闭'}`);
   if (!config.useMockData) {

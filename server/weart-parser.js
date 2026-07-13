@@ -36,7 +36,7 @@ function parseWeartData(raw) {
       status: getHealthStatus(heartRate, bloodOxygen),
       battery: raw.battery ?? 100,
       deviceName: 'Weart MAX30102',
-      online: heartRate > 0 && bloodOxygen > 0,
+      reportTime: raw.reportTime ?? Date.now(),
     };
   }
 
@@ -50,7 +50,8 @@ function parseWeartData(raw) {
       status: raw.status ?? getHealthStatus(heartRate, bloodOxygen),
       battery: raw.battery ?? 100,
       deviceName: raw.deviceName ?? 'Weart MAX30102',
-      online: raw.online ?? (heartRate > 0),
+      reportTime: raw.reportTime ?? raw.timestamp ?? Date.now(),
+      online: raw.online,
     };
   }
 

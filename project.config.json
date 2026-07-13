@@ -1,0 +1,16 @@
+{
+  "description": "福禄寿微信小程序 - 局域网联调",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "newFeature": true,
+    "bigPackageSizeSupport": true
+  },
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "fulvshou",
+  "miniprogramRoot": "dist/dev/mp-weixin/",
+  "condition": {}
+}

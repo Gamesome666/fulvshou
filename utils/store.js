@@ -174,7 +174,7 @@ function stopMockData() {
 
 // ============ 数据更新 ============
 function updateDeviceData(data) {
-  state.deviceData = {
+  const next = {
     heartRate: data.heartRate ?? state.deviceData.heartRate,
     bloodOxygen: data.bloodOxygen ?? state.deviceData.bloodOxygen,
     status: data.status ?? state.deviceData.status,
@@ -183,6 +183,16 @@ function updateDeviceData(data) {
     online: data.online ?? state.deviceData.online,
     timestamp: data.timestamp ?? Date.now(),
   };
+
+  const last = state.history[state.history.length - 1];
+  const unchanged = last &&
+    last.heartRate === next.heartRate &&
+    last.bloodOxygen === next.bloodOxygen &&
+    last.online === next.online &&
+    last.status === next.status &&
+    last.timestamp === next.timestamp;
+
+  state.deviceData = next;
 
   if (state.devices.length > 0) {
     state.devices[0] = {
@@ -193,9 +203,11 @@ function updateDeviceData(data) {
     };
   }
 
-  state.history.push({ ...state.deviceData });
-  if (state.history.length > 50) {
-    state.history.shift();
+  if (!unchanged) {
+    state.history.push({ ...state.deviceData });
+    if (state.history.length > 50) {
+      state.history.shift();
+    }
   }
 }
 
@@ -213,7 +225,7 @@ async function fetchData(url) {
         }
       },
       fail: (err) => {
-        console.error('[API] 请求失败:', url, err);
+        console.error('[API] 请求失败:', config.BASE_URL + url, err);
         reject(err);
       },
     });

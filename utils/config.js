@@ -2,17 +2,17 @@
  * 前端配置文件
  * 与 server/config.js 对应：端口 3000、OneNET 设备 max30102
  *
- * H5 开发：localhost
- * 真机调试：改为电脑局域网 IP，如 http://192.168.1.100:3000
+ * 局域网联调（H5 / 微信小程序）：填电脑局域网 IP
+ * 本机浏览器调试可改为 localhost
  */
 
-const SERVER_HOST = '172.20.10.1';
+// 电脑局域网 IP（与 http://172.20.10.5:8082 同网段）
+const SERVER_HOST = '172.20.10.5';
 const SERVER_PORT = 3000;
 
 const BASE_URL = `http://${SERVER_HOST}:${SERVER_PORT}`;
 const WS_URL = `ws://${SERVER_HOST}:${SERVER_PORT}/ws`;
 
-// 关闭前端 mock，从后端 WebSocket / HTTP 接收 OneNET/weart 真实数据
 const USE_MOCK = false;
 
 // 与 server/config.js onenet.pollInterval 保持一致

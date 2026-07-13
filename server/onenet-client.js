@@ -48,11 +48,16 @@ function apiResponseToWeartRaw(response) {
   if (!Array.isArray(items) || items.length === 0) return null;
 
   const params = {};
+  let reportTime = 0;
   for (const item of items) {
     const id = item.identifier;
     if (!id) continue;
     const num = Number(item.value);
     params[id] = { value: Number.isNaN(num) ? item.value : num };
+    const itemTime = Number(item.time);
+    if (!Number.isNaN(itemTime) && itemTime > reportTime) {
+      reportTime = itemTime;
+    }
   }
 
   if (!params.heartrate && !params.bloodoxygen && !params.heartRate && !params.bloodOxygen) {
@@ -62,6 +67,7 @@ function apiResponseToWeartRaw(response) {
   return {
     id: String(Date.now()),
     params,
+    reportTime: reportTime || undefined,
   };
 }
 
