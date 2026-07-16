@@ -2,15 +2,17 @@
 import { ref, watch, onMounted } from 'vue';
 import { useStore } from '@/utils/store.js';
 import { getHeartRateClass, getBloodOxygenClass } from '@/utils/tool.js';
+import config from '@/utils/config.js';
 
 const store = useStore();
 const searchContent = ref('');
 
-const heartRate = ref(72);
-const bloodOxygen = ref(98);
-const status = ref('正常');
-const deviceName = ref('Weart MAX30102');
-const online = ref(true);
+const heartRate = ref(0);
+const bloodOxygen = ref(0);
+const status = ref('等待数据');
+const deviceName = ref(config.DEVICE_NAME);
+const deviceId = ref(config.ONENET_DEVICE);
+const online = ref(false);
 const lastUpdate = ref('');
 
 function formatTime(ts) {
@@ -77,7 +79,7 @@ onMounted(() => {
             <image class="icon" src="@/common/icon/position.png"></image>
           </view>
           <text class="describe">设备</text>
-          <text class="value">MAX30102</text>
+          <text class="value">{{ deviceId }}</text>
         </view>
       </view>
     </view>

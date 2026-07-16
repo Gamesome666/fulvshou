@@ -4,6 +4,7 @@
  */
 import { reactive, readonly } from 'vue';
 import config from './config.js';
+import api from './api.js';
 
 // ============ 响应式状态 ============
 const state = reactive({
@@ -211,30 +212,10 @@ function updateDeviceData(data) {
   }
 }
 
-// ============ API 请求 ============
-async function fetchData(url) {
-  return new Promise((resolve, reject) => {
-    uni.request({
-      url: config.BASE_URL + url,
-      method: 'GET',
-      success: (res) => {
-        if (res.data && res.data.code === 0) {
-          resolve(res.data.data);
-        } else {
-          reject(new Error(res.data?.msg || '请求失败'));
-        }
-      },
-      fail: (err) => {
-        console.error('[API] 请求失败:', config.BASE_URL + url, err);
-        reject(err);
-      },
-    });
-  });
-}
-
+// ============ API 请求（委托 utils/api.js）============
 async function fetchLatestData() {
   try {
-    const data = await fetchData('/api/data');
+    const data = await api.getLatestData();
     updateDeviceData(data);
   } catch (e) {
     console.log('[Store] 拉取最新数据失败，等待 WebSocket 推送');
@@ -243,7 +224,7 @@ async function fetchLatestData() {
 
 async function fetchHistory() {
   try {
-    const data = await fetchData('/api/data/history');
+    const data = await api.getHistory();
     if (Array.isArray(data) && data.length > 0) {
       state.history = data;
     }
@@ -254,7 +235,7 @@ async function fetchHistory() {
 
 async function fetchDevices() {
   try {
-    state.devices = await fetchData('/api/devices');
+    state.devices = await api.getDevices();
   } catch (e) {
     console.log('[Store] 使用默认设备列表');
   }
@@ -262,7 +243,7 @@ async function fetchDevices() {
 
 async function fetchUser() {
   try {
-    state.user = await fetchData('/api/user');
+    state.user = await api.getUser();
   } catch (e) {
     console.log('[Store] 使用默认用户信息');
   }
@@ -301,6 +282,7 @@ export function useStore() {
     fetchDevices,
     fetchUser,
     updateDeviceData,
+    api,
   };
 }
 

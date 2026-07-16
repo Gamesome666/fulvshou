@@ -16,7 +16,7 @@ let latestData = {
   bloodOxygen: 0,
   status: '等待数据',
   battery: 100,
-  deviceName: 'Weart MAX30102',
+  deviceName: 'Heart Test',
   online: false,
   timestamp: Date.now(),
 };
@@ -147,6 +147,8 @@ app.get('/api/health', (req, res) => {
       dataSource: config.dataSource,
       mock: config.useMockData,
       onenetConfigured: !!(config.onenet.apiKey || config.onenet.authorization),
+      productId: config.onenet.productId,
+      deviceId: config.onenet.deviceName,
       deviceOnline: latestData.online,
       lastUpdate: latestData.timestamp,
     },
@@ -166,6 +168,11 @@ app.get('/api/device', (req, res) => {
     code: 0,
     data: {
       name: latestData.deviceName,
+      productId: config.onenet.productId,
+      deviceId: config.onenet.deviceName,
+      heartRate: latestData.heartRate,
+      bloodOxygen: latestData.bloodOxygen,
+      status: latestData.status,
       battery: latestData.battery,
       online: latestData.online,
       lastUpdate: latestData.timestamp,
@@ -173,14 +180,34 @@ app.get('/api/device', (req, res) => {
   });
 });
 
+app.get('/api/onenet/device', (req, res) => {
+  res.json({
+    code: 0,
+    data: {
+      productId: config.onenet.productId,
+      deviceId: config.onenet.deviceName,
+      mqttTopic: config.mqtt.topic,
+      mqttReplyTopic: `$sys/${config.onenet.productId}/${config.onenet.deviceName}/thing/property/post/reply`,
+      mqttSetTopic: `$sys/${config.onenet.productId}/${config.onenet.deviceName}/thing/property/set`,
+      deviceName: latestData.deviceName,
+      online: latestData.online,
+      heartRate: latestData.heartRate,
+      bloodOxygen: latestData.bloodOxygen,
+      status: latestData.status,
+      lastUpdate: latestData.timestamp,
+    },
+  });
+});
+
 app.get('/api/devices', (req, res) => {
-  const deviceLabel = `Weart ${config.onenet.deviceName.toUpperCase()}`;
   res.json({
     code: 0,
     data: [
       {
         id: 1,
-        name: latestData.deviceName || deviceLabel,
+        name: latestData.deviceName || config.onenet.deviceName,
+        productId: config.onenet.productId,
+        deviceId: config.onenet.deviceName,
         battery: latestData.battery,
         online: latestData.online,
       },
@@ -278,7 +305,7 @@ server.listen(config.port, '0.0.0.0', () => {
   console.log(`  本机:      http://localhost:${config.port}`);
   console.log(`  局域网:    http://${lan}:${config.port}`);
   console.log(`  WebSocket: ws://${lan}:${config.port}${config.websocket.path}`);
-  console.log(`  数据源:    ${config.dataSource} (weart MAX30102 / OneNET)`);
+  console.log(`  数据源:    ${config.dataSource} (hearttest / OneNET)`);
   console.log(`  模拟数据:  ${config.useMockData ? '开启' : '关闭'}`);
   if (!config.useMockData) {
     const hasKey = !!(config.onenet.apiKey || config.onenet.authorization);

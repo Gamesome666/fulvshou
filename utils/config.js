@@ -1,6 +1,6 @@
 /**
  * 前端配置文件
- * 与 server/config.js 对应：端口 3000、OneNET 设备 max30102
+ * 与 server/config.js 对应：端口 3000、OneNET 设备 hearttest
  *
  * 局域网联调（H5 / 微信小程序）：填电脑局域网 IP
  * 本机浏览器调试可改为 localhost
@@ -15,12 +15,25 @@ const WS_URL = `ws://${SERVER_HOST}:${SERVER_PORT}/ws`;
 
 const USE_MOCK = false;
 
-// 与 server/config.js onenet.pollInterval 保持一致
 const REFRESH_INTERVAL = 5000;
 
-// weart 设备信息（与 server/config.js onenet 一致）
-const DEVICE_NAME = 'Weart MAX30102';
-const ONENET_DEVICE = 'max30102';
+// OneNET 设备信息（与 server/config.js onenet 一致）
+const DEVICE_NAME = 'Heart Test';
+const ONENET_PRODUCT = 'Uv9oz0ubQZ';
+const ONENET_DEVICE = 'hearttest';
+
+// 小程序/前端可调用的 API 路径（BASE_URL + 路径）
+const API = {
+  DATA: '/api/data',
+  DATA_HISTORY: '/api/data/history',
+  DEVICE: '/api/device',
+  DEVICES: '/api/devices',
+  ONENET_DEVICE: '/api/onenet/device',
+  USER: '/api/user',
+  HEALTH: '/api/health',
+  WEART_DATA: '/api/weart/data',
+  WEART_LED: '/api/weart/led',
+};
 
 export default {
   BASE_URL,
@@ -28,5 +41,7 @@ export default {
   USE_MOCK,
   REFRESH_INTERVAL,
   DEVICE_NAME,
+  ONENET_PRODUCT,
   ONENET_DEVICE,
+  API,
 };
