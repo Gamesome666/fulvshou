@@ -168,7 +168,7 @@ def health():
         "api_key_display": config.mask(config.DASHSCOPE_API_KEY),
         "offline_mode": not config.has_usable_key(),
         "mcp": mcp.describe(),
-        "rag": {"collections": kb.names(), "counts": kb.stats()},
+        "rag": {"collections": kb.names(), "counts": kb.stats(), "mode": config.RAG_MODE, "backend": kb.backend_info()},
         "vector": memory.vectors.stats(),
         "tools": registry.describe(),
         "prompts": prompt_manifest(),

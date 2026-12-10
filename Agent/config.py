@@ -64,6 +64,13 @@ MCP_SERVER_COMMAND = _str("MCP_SERVER_COMMAND")
 MCP_TIMEOUT_MS = _int("MCP_TIMEOUT_MS", 8000)
 
 RAG_TOP_K = _int("RAG_TOP_K", 3)
+# RAG 检索模式：hybrid（BM25+向量混合） / bm25（纯关键词） / vector（纯语义）
+RAG_MODE = _str("RAG_MODE", "hybrid").lower()
+# 向量嵌入模型（DashScope）。没 Key 时自动退回本地哈希向量。
+EMBEDDING_MODEL = _str("EMBEDDING_MODEL", "text-embedding-v3")
+EMBEDDING_DIM = _int("EMBEDDING_DIM", 1024)
+# 混合检索：向量得分与 BM25 得分的融合权重（0~1，越大越偏语义）
+RAG_VECTOR_WEIGHT = float(_str("RAG_VECTOR_WEIGHT", "0.5"))
 STEP_PACE_MS = _int("STEP_PACE_MS", 120)
 LLM_TIMEOUT_S = _int("LLM_TIMEOUT_S", 30)
 
