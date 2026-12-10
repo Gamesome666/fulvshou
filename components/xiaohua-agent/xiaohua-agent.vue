@@ -148,11 +148,20 @@ function speak(text, key) {
     u.volume = 1.0;
     const v = pickVoice();
     if (v) u.voice = v;
-    u.onend = () => { if (speakingKey.value === key) speakingKey.value = ''; };
-    u.onerror = () => { if (speakingKey.value === key) speakingKey.value = ''; };
+    // 用 onstart 点亮按钮，onend/onerror 复位；避免无语音引擎时按钮假亮
+    let started = false;
+    u.onstart = () => { started = true; speakingKey.value = key || 'auto'; };
+    u.onend = () => { if (speakingKey.value === (key || 'auto')) speakingKey.value = ''; };
+    u.onerror = () => { if (speakingKey.value === (key || 'auto')) speakingKey.value = ''; };
     ttsUtter = u;
-    speakingKey.value = key || 'auto';
     window.speechSynthesis.speak(u);
+    // 极短延时后若没进入 onstart，说明当前浏览器无可用语音引擎（常见于无头/静音环境）
+    setTimeout(() => {
+      if (!started && speakingKey.value !== (key || 'auto')) {
+        // 不点亮按钮，给出可感知提示（避免用户以为卡住）
+        toast('当前环境无可用语音引擎');
+      }
+    }, 400);
     // 兜底：部分浏览器 onend 不触发，按文本长度估算最长时长后强制复位
     const estMs = Math.min(1500 + pure.length * 240, 120000);
     ttsTimer = setTimeout(() => {
