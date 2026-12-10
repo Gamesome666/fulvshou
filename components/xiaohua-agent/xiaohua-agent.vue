@@ -186,7 +186,26 @@ function speak(text, key) {
 /** 点气泡上的播报按钮 */
 function toggleSpeak(msg) {
   const key = msg.uid || ('idx-' + messages.value.indexOf(msg));
+  const speakingThis = speakingKey.value === key && !!speakingKey.value;
+  // 已在读这条：允许停下（即使总开关已关）
+  if (speakingThis) { stopSpeak(); return; }
+  // 总开关关着：不读，并提示如何开启
+  if (!ttsEnabled.value) {
+    toast('语音播报已关闭，点右上角「语音」开关可开启');
+    return;
+  }
   speak(msg.content, key);
+}
+
+/** 切换语音总开关：关时立即停下当前播报 */
+function setTtsEnabled(on) {
+  ttsEnabled.value = !!on;
+  if (!on) {
+    stopSpeak();
+    toast('已关闭语音播报');
+  } else {
+    toast('已开启语音播报');
+  }
 }
 
 function scrollToBottom() {
@@ -285,10 +304,12 @@ function complete(seq, pending, answer, extra = {}) {
   }
 }
 
-function fail(seq, pending, prefix, err) {
+function fail(seq, pending, prefix, err, opts) {
   if (!isCurrent(seq)) return;
-  pending.content = `${prefix}${err && err.message ? err.message : '请稍后重试'}`;
+  const soft = opts && opts.soft;
+  pending.content = soft ? prefix : `${prefix}${err && err.message ? err.message : '请稍后重试'}`;
   pending.failed = true;
+  pending.soft = !!soft;
   endTurn();
   scrollToBottom();
 }
@@ -615,7 +636,16 @@ async function submitVoice(path, mimeType) {
   try {
     const res = await agentApi.chatWithVoice(path, deviceData.value, hint, dialectHint.value, mimeType);
     if (!isCurrent(seq)) return;
-    userMsg.content = res.text || '（未识别出文字）';
+    const heard = (res.text || '').trim();
+    // 识别为空：明确提示「未听清」，引导再说一次，而不是悄悄进回答
+    if (!heard) {
+      userMsg.content = '（没听清）';
+      userMsg.mandarin = '';
+      fail(seq, pending, '没听清您说的话，请靠近话筒再说一次，或直接打字告诉我。', null, { soft: true });
+      if (ttsEnabled.value) speak('对不起，我没听清，麻烦您再说一次。', 'nomic-' + seq);
+      return;
+    }
+    userMsg.content = heard;
     userMsg.dialect = {
       raw: res.text,
       mandarin: res.mandarin,
@@ -902,7 +932,7 @@ onUnmounted(() => {
           v-if="ttsSupported"
           class="status-item tts-toggle"
           :class="{ ok: ttsEnabled }"
-          @click="ttsEnabled = !ttsEnabled"
+          @click="setTtsEnabled(!ttsEnabled)"
         >语音{{ ttsEnabled ? '开' : '关' }}</text>
       </view>
 

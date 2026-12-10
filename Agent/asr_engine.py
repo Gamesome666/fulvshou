@@ -91,10 +91,14 @@ def _ascii_safe_dir(source: Path) -> Path:
         pass
     cache_root = Path(tempfile.gettempdir()) / "workbuddy_asr_models"
     target = cache_root / source.name
-    if target.exists() and any(target.iterdir()):
+    # 校验缓存是否完整：关键模型文件必须存在，否则重新复制
+    required = [target / "am" / "final.mdl", target / "graph" / "HCLr.fst", target / "conf" / "model.conf"]
+    if target.exists() and all(p.exists() and p.stat().st_size > 0 for p in required):
         return target
     try:
         cache_root.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            shutil.rmtree(target, ignore_errors=True)
         shutil.copytree(source, target, dirs_exist_ok=True)
     except OSError:
         return source
