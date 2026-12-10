@@ -93,6 +93,25 @@ check("D10", "admin 追加违禁词", "自检词XYZ" in mod.policy["input_block"
 mem.snapshot_profile("t1")
 check("D11", "画像快照沉淀长期记忆", any(m["meta"].get("kind") == "profile_snapshot" for m in mem.user_memories("t1")), "")
 
+# AC-D12 权限分离：角色 -> 菜单
+adm.set_role("admin", "super_admin") if "admin" in adm.accounts else adm.create_user("admin", "admin123", "super_admin")
+sa_menus = {m["key"] for m in adm.menus_for("admin")}
+check("D12", "超管拥有全部菜单", sa_menus == {"dashboard", "profiles", "analytics", "moderation", "accounts"}, str(sorted(sa_menus)))
+
+adm.create_user("t_ana", "p", "analyst")
+adm.create_user("t_mod", "p", "moderator")
+adm.create_user("t_user", "p", "user")
+check("D13", "分析员菜单不含违禁词/账号", adm.menus_for("t_ana") and all(m["key"] != "moderation" for m in adm.menus_for("t_ana")), str([m["key"] for m in adm.menus_for("t_ana")]))
+check("D14", "审核员仅违禁词菜单", [m["key"] for m in adm.menus_for("t_mod")] == ["moderation"], "")
+check("D15", "普通用户无后台权限", adm.menus_for("t_user") == [] and not adm.has_perm("t_user", "profile:read"), "")
+check("D16", "分析员无违禁词权限", not adm.has_perm("t_ana", "moderation:read") and adm.has_perm("t_ana", "profile:read"), "")
+check("D17", "审核员无画像权限", not adm.has_perm("t_mod", "profile:read") and adm.has_perm("t_mod", "moderation:write"), "")
+for u in ("t_ana", "t_mod", "t_user"):
+    try:
+        adm.delete_user(u)
+    except ValueError:
+        pass
+
 print("-" * 60)
 print(f"合计 {len(passed) + len(failed)} 项，通过 {len(passed)} 项，失败 {len(failed)} 项")
 sys.exit(1 if failed else 0)

@@ -79,22 +79,39 @@ python server.py
 
 默认账号首次启动初始化：`admin` / `admin123`（可在 `.env` 用 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 覆盖，之后以 `data/admin.json` 为准）。密码 salted-SHA256 存储，登录发放 8 小时内存令牌。
 
-管理接口（需 `Authorization: Bearer <token>`）：
+### 角色与权限（RBAC）
+
+不同角色 -> 不同权限 -> 不同菜单，登录后 `/api/admin/login` 与 `/api/admin/me` 直接返回该角色的 `permissions` 与 `menus`，前端据 `menus` 渲染侧边栏。
+
+| 角色 | 标签 | 权限 | 菜单 |
+|---|---|---|---|
+| super_admin | 超级管理员 | 全部 | 概览/用户画像/画像分析/违禁词边界/账号管理 |
+| analyst | 数据分析员 | profile:read, analytics:read | 概览/用户画像/画像分析 |
+| moderator | 内容审核员 | moderation:read, moderation:write | 违禁词边界 |
+| user | 普通用户 | 无 | 无（拒绝进后台） |
+
+每个 admin 接口用 `require_perm("<权限位>")` 依赖做服务端二次校验，越权返回 403。前端页面：`pages/admin/admin.vue`，路由 `/#/pages/admin/admin`。
+
+管理接口（需 `Authorization: Bearer <token>`，按权限拦截）：
 
 ```text
-POST /api/admin/login                 登录，返回 token
+POST /api/admin/login                 登录，返回 token + 角色 + 权限 + 菜单
+GET  /api/admin/me                    当前登录者角色/权限/菜单
+GET  /api/admin/roles                 角色与权限对照（user:manage）
 POST /api/admin/logout                注销
-GET  /api/admin/users                 管理员列表
-POST /api/admin/users                 新增管理员
-GET  /api/admin/profiles              全部用户画像
-GET  /api/admin/profiles/{user_id}    单用户画像 + 长期记忆
-GET  /api/admin/analytics             画像聚合分析（话题/慢病/年龄段分布）
-GET  /api/admin/moderation            查看违禁词策略
-POST /api/admin/moderation/words      追加违禁词
-POST /api/admin/moderation/words/remove 删除违禁词
-POST /api/admin/moderation/set        整体替换某张词表
-POST /api/admin/moderation/enabled    开关边界
-POST /api/admin/moderation/reply      自定义边界回复
+GET  /api/admin/users                 账号列表（user:manage）
+POST /api/admin/users                 新增账号，role 可选 super_admin/analyst/moderator/user
+POST /api/admin/users/role            修改角色（user:manage）
+DEL  /api/admin/users/{username}      删除账号（user:manage）
+GET  /api/admin/profiles              全部用户画像（profile:read）
+GET  /api/admin/profiles/{user_id}    单用户画像 + 长期记忆（profile:read）
+GET  /api/admin/analytics             画像聚合分析（analytics:read）
+GET  /api/admin/moderation            查看违禁词策略（moderation:read）
+POST /api/admin/moderation/words      追加违禁词（moderation:write）
+POST /api/admin/moderation/words/remove 删除违禁词（moderation:write）
+POST /api/admin/moderation/set        整体替换词表（moderation:write）
+POST /api/admin/moderation/enabled    开关边界（moderation:write）
+POST /api/admin/moderation/reply      自定义边界回复（moderation:write）
 ```
 
 ## 业务接口

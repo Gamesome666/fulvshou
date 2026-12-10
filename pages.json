@@ -21,6 +21,14 @@
 			}
 		},
 		{
+			"path" : "pages/admin/admin",
+			"style" :
+			{
+				"navigationBarTitleText" : "管理后台",
+				"enablePullDownRefresh" : false
+			}
+		},
+		{
 			"path" : "pages/device/device",
 			"style" : 
 			{

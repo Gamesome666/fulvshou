@@ -94,7 +94,12 @@ class ReplyRequest(BaseModel):
 class CreateAdminRequest(BaseModel):
     username: str
     password: str
-    role: str = "admin"
+    role: str = "analyst"
+
+
+class RoleRequest(BaseModel):
+    username: str
+    role: str
 
 
 # ------------------------------------------------------------------ helpers
@@ -138,6 +143,19 @@ def require_admin(authorization: str = Header(default="")) -> str:
     if not user:
         raise HTTPException(status_code=401, detail="管理员未登录或令牌失效")
     return user
+
+
+def require_perm(perm: str):
+    """生成一个依赖：校验登录且具备指定权限，否则 403。"""
+    def _dep(authorization: str = Header(default="")) -> str:
+        token = authorization.replace("Bearer ", "").strip()
+        user = admin_store.check_token(token)
+        if not user:
+            raise HTTPException(status_code=401, detail="管理员未登录或令牌失效")
+        if not admin_store.has_perm(user, perm):
+            raise HTTPException(status_code=403, detail=f"无权限：{perm}")
+        return user
+    return _dep
 
 
 # ------------------------------------------------------------------ health
@@ -308,7 +326,15 @@ def admin_login(req: LoginRequest):
     token = admin_store.login(req.username, req.password)
     if not token:
         raise HTTPException(status_code=401, detail="用户名或密码错误")
-    return {"code": 0, "token": token, "username": req.username.strip()}
+    return {"code": 0, "token": token, **_me_payload(req.username.strip())}
+
+
+def _me_payload(username: str) -> dict:
+    info = admin_store.me(username)
+    if not info["permissions"]:
+        # 普通用户不允许进后台
+        raise HTTPException(status_code=403, detail="当前账号无后台权限")
+    return info
 
 
 @app.post("/api/admin/logout")
@@ -317,13 +343,26 @@ def admin_logout(authorization: str = Header(default="")):
     return {"code": 0}
 
 
+@app.get("/api/admin/me")
+def admin_me(user: str = Depends(require_admin)):
+    return {"code": 0, **_me_payload(user)}
+
+
+@app.get("/api/admin/roles")
+def admin_roles(_: str = Depends(require_perm("user:manage"))):
+    return {"code": 0, "roles": [
+        {"role": r, "label": admin_mod.ROLE_LABEL.get(r, r), "permissions": sorted(admin_mod.ROLE_PERMS.get(r, set()))}
+        for r in admin_mod.ROLE_PERMS
+    ]}
+
+
 @app.get("/api/admin/users")
-def admin_users(_: str = Depends(require_admin)):
+def admin_users(_: str = Depends(require_perm("user:manage"))):
     return {"code": 0, "users": admin_store.list_users()}
 
 
 @app.post("/api/admin/users")
-def admin_create_user(req: CreateAdminRequest, _: str = Depends(require_admin)):
+def admin_create_user(req: CreateAdminRequest, _: str = Depends(require_perm("user:manage"))):
     try:
         created = admin_store.create_user(req.username, req.password, req.role)
     except ValueError as exc:
@@ -331,9 +370,26 @@ def admin_create_user(req: CreateAdminRequest, _: str = Depends(require_admin)):
     return {"code": 0, **created}
 
 
+@app.post("/api/admin/users/role")
+def admin_set_role(req: RoleRequest, _: str = Depends(require_perm("user:manage"))):
+    try:
+        return {"code": 0, **admin_store.set_role(req.username, req.role)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/admin/users/{username}")
+def admin_delete_user(username: str, _: str = Depends(require_perm("user:manage"))):
+    try:
+        ok = admin_store.delete_user(username)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"code": 0, "deleted": ok}
+
+
 # ------------------------------------------------------------------ admin: user profile analysis
 @app.get("/api/admin/profiles")
-def admin_profiles(_: str = Depends(require_admin)):
+def admin_profiles(_: str = Depends(require_perm("profile:read"))):
     profile_dir = memory.vectors.directory.parent / "profiles"
     out = []
     if profile_dir.exists():
@@ -346,13 +402,13 @@ def admin_profiles(_: str = Depends(require_admin)):
 
 
 @app.get("/api/admin/profiles/{user_id}")
-def admin_profile(user_id: str, _: str = Depends(require_admin)):
+def admin_profile(user_id: str, _: str = Depends(require_perm("profile:read"))):
     prof = memory.profile(user_id)
     return {"code": 0, "profile": prof.data, "memories": memory.user_memories(user_id)}
 
 
 @app.get("/api/admin/analytics")
-def admin_analytics(_: str = Depends(require_admin)):
+def admin_analytics(_: str = Depends(require_perm("analytics:read"))):
     profile_dir = memory.vectors.directory.parent / "profiles"
     profiles = []
     if profile_dir.exists():
@@ -390,12 +446,12 @@ def admin_analytics(_: str = Depends(require_admin)):
 
 # ------------------------------------------------------------------ admin: moderation
 @app.get("/api/admin/moderation")
-def admin_get_moderation(_: str = Depends(require_admin)):
+def admin_get_moderation(_: str = Depends(require_perm("moderation:read"))):
     return {"code": 0, "policy": moderation.list_policy()}
 
 
 @app.post("/api/admin/moderation/words")
-def admin_moderation_words(req: WordsRequest, _: str = Depends(require_admin)):
+def admin_moderation_words(req: WordsRequest, _: str = Depends(require_perm("moderation:write"))):
     try:
         moderation.add_words(req.field, req.words)
     except Exception as exc:
@@ -404,13 +460,13 @@ def admin_moderation_words(req: WordsRequest, _: str = Depends(require_admin)):
 
 
 @app.post("/api/admin/moderation/words/remove")
-def admin_moderation_words_remove(req: WordsRequest, _: str = Depends(require_admin)):
+def admin_moderation_words_remove(req: WordsRequest, _: str = Depends(require_perm("moderation:write"))):
     moderation.remove_words(req.field, req.words)
     return {"code": 0, "policy": moderation.list_policy()}
 
 
 @app.post("/api/admin/moderation/set")
-def admin_moderation_set(req: WordsRequest, _: str = Depends(require_admin)):
+def admin_moderation_set(req: WordsRequest, _: str = Depends(require_perm("moderation:write"))):
     try:
         moderation.set_list(req.field, req.words)
     except ValueError as exc:
@@ -419,13 +475,13 @@ def admin_moderation_set(req: WordsRequest, _: str = Depends(require_admin)):
 
 
 @app.post("/api/admin/moderation/enabled")
-def admin_moderation_enabled(req: EnabledRequest, _: str = Depends(require_admin)):
+def admin_moderation_enabled(req: EnabledRequest, _: str = Depends(require_perm("moderation:write"))):
     moderation.set_enabled(req.enabled)
     return {"code": 0, "policy": moderation.list_policy()}
 
 
 @app.post("/api/admin/moderation/reply")
-def admin_moderation_reply(req: ReplyRequest, _: str = Depends(require_admin)):
+def admin_moderation_reply(req: ReplyRequest, _: str = Depends(require_perm("moderation:write"))):
     moderation.set_boundary_reply(req.reply)
     return {"code": 0, "policy": moderation.list_policy()}
 
