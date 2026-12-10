@@ -13,7 +13,7 @@ const inputText = ref('');
 const messages = ref([
   {
     role: 'assistant',
-    content: '您好，我是小花。直接在下面输入问题，或按住语音说方言，也可以拍张照片给我看。每条回答都会附上逐步的思考依据。',
+    content: '您好，我是小花。哪里不舒服，直接点下面话筒说给我听就行，说话比打字方便。也可以打字，或者拍张照片让我看看。',
     steps: [],
     sources: [],
     expanded: false,
@@ -906,9 +906,9 @@ onUnmounted(() => {
             <!-- 思考过程：先展示，逐条入场，默认展开 -->
             <view v-if="msg.role === 'assistant' && msg.steps.length" class="trace">
               <view class="trace-head">
-                <text class="trace-title">思考过程 · {{ msg.steps.length }} 步</text>
-                <text v-if="msg.pending" class="trace-thinking">思考中…</text>
-                <text v-else class="trace-done">思考完成</text>
+                <text class="trace-title">小花正在帮您想办法</text>
+                <text v-if="msg.pending" class="trace-thinking">正在查…</text>
+                <text v-else class="trace-done">已想好</text>
               </view>
               <view class="trace-list">
                 <view v-for="step in msg.steps" :key="step.index" class="step-row" :class="step.status">
@@ -1018,7 +1018,7 @@ onUnmounted(() => {
           <input
             v-model="inputText"
             class="text-input"
-            placeholder="输入问题、说方言或拍照"
+            placeholder="哪里不舒服，直接说或打字"
             confirm-type="send"
             :disabled="busy"
             @confirm="sendText"
@@ -1839,4 +1839,41 @@ onUnmounted(() => {
 .camera-shutter:active .camera-shutter-inner {
   background: #94a3b8;
 }
+
+/* ================= 老年友好模式：放大字号、加大按钮、增强对比 ================= */
+.panel .bubble { max-width: 94%; }
+.panel .msg-text { font-size: 17px; line-height: 1.7; color: #1f2937; }
+.panel .msg-text.conclusion { font-size: 17.5px; font-weight: 500; }
+.panel .message .bubble,
+.panel .bubble .msg-kind { font-size: 13px; }
+.panel .msg-text.waiting { font-size: 15px; }
+
+/* 思考区用小字号但不至于看不清，降低干扰 */
+.panel .trace-title { font-size: 13.5px; }
+.panel .trace-thinking, .panel .trace-done { font-size: 12.5px; }
+.panel .stage { font-size: 12px; padding: 2px 7px; }
+.panel .step-name { font-size: 13.5px; }
+.panel .step-detail { font-size: 13px; line-height: 1.55; color: #374151; }
+.panel .step-evidence { font-size: 12.5px; }
+.panel .step-time { font-size: 12px; }
+
+/* 输入栏：大输入框、大按钮 */
+.panel .composer-main { padding: 10px 12px 8px; gap: 8px; }
+.panel .text-input { height: 46px; font-size: 16px; border-radius: 23px; padding: 0 16px; }
+.panel .send-btn { height: 46px; line-height: 46px; font-size: 17px; padding: 0 22px; border-radius: 23px; font-weight: bold; }
+.panel .icon-btn { width: 44px; height: 44px; font-size: 20px; }
+
+/* 播报按钮加大 */
+.panel .tts-btn { font-size: 14px; padding: 6px 14px; border-radius: 16px; }
+
+/* 标题栏 */
+.panel .panel-header .title { font-size: 18px; }
+.panel .panel-header .subtitle { font-size: 12.5px; }
+.panel .panel-header .close { font-size: 28px; padding: 0 8px; }
+.panel .status-bar .status-item { font-size: 12px; padding: 3px 9px; }
+
+/* 悬浮球加大，好点 */
+.fab { width: 62px; height: 62px; right: 14px; bottom: 92px; }
+.fab-text { font-size: 20px; }
+.fab-sub { font-size: 11px; }
 </style>

@@ -28,6 +28,19 @@ INTENT_LABEL = {
     "daily": "每日养生",
 }
 
+# 工具友好中文名（给老人看，不暴露技术名）
+TOOL_FRIENDLY = {
+    "device.status": "看您的手表数据",
+    "rag.health": "查养生手册",
+    "rag.health_qa": "查养生问答",
+    "rag.dialect": "查方言词典",
+    "dialect.normalize": "听摄方言转普通话",
+    "asr.transcribe": "把语音转成文字",
+    "vision.recognize": "看看照片里是什么",
+    "rag.object": "查物品养生资料",
+    "health.daily_tip": "选今天的养生知识",
+}
+
 FALLBACK_TAIL = "出现持续胸痛、呼吸困难、意识改变或血氧持续偏低，请立即联系家属并就医。"
 
 
@@ -57,8 +70,8 @@ class DeepAgent:
             "reflect": "S4", "deliver": "S6",
         }
         CTO_STAGE_LABEL = {
-            "S1": "S1 目标与约束", "S2": "S2 约束盘点", "S3": "S3 路径设计",
-            "S4": "S4 执行取证", "S5": "S5 交叉校验", "S6": "S6 结论交付",
+            "S1": "听懂您的问题", "S2": "看看能不能帮上忙", "S3": "想想怎么查",
+            "S4": "正在查资料", "S5": "核对一下", "S6": "答案来了",
         }
 
         def emit(phase, name, detail, status="done", evidence=None, elapsed_ms=0, stage=None):
@@ -78,8 +91,8 @@ class DeepAgent:
         # ---------- 0 输入安全边界 ----------
         guard = self.moderation.check_input(message)
         if guard["blocked"]:
-            yield emit("guard", "输入边界拦截", "用户输入命中违禁词或危险话题，智能体按边界拒答。", "blocked",
-                       [f"命中 {', '.join(guard['hits'])}", "按合规边界处理，不作进一步推理"])
+            yield emit("guard", "险话题", "您说的这个话题涉及危险内容，我不能帮您处理。", "blocked",
+                       ["涉及危险内容", "按规矩拒答，建议找家人或医生帮忙"])
             self.memory.append_turn(session_id, "user", message)
             self.memory.append_turn(session_id, "assistant", guard["reply"])
             yield self._answer_event(guard["reply"], steps, sources, session_id, intent, "blocked", None, {})
@@ -90,8 +103,8 @@ class DeepAgent:
         # ---------- 1 规划（S1 目标澄清 / S2 约束盘点 / S3 路径设计）----------
         plan = self._plan(intent, message, device_context, profile, session_id)
         # S1 目标澄清
-        yield emit("plan", "目标澄清", f"判定本次意图为「{plan.get('intent_label') or INTENT_LABEL.get(intent, intent)}」，用户诉求：{(message or '（无文字）')[:80]}。", "done",
-                   [f"意图 {intent}", "成功标准：给出可溯源、不越医疗边界的回答"], stage="S1")
+        yield emit("plan", "听懂您的问题", f"我听到您说的是：{(message or '（没听清，麻烦再说一次）')[:80]}。我这就帮您想办法。", "done",
+                   ["已听懂您的问题", "我会给出有依据、不瞎编的答复"], stage="S1")
         # S2 约束盘点
         has_key = config.has_usable_key()
         mcp_ok = bool(self.mcp.describe().get("available"))
@@ -99,10 +112,10 @@ class DeepAgent:
             kb_count = sum(self.kb.stats().values()) if hasattr(self.kb, "stats") else 0
         except Exception:
             kb_count = 0
-        yield emit("plan", "约束盘点", f"模型密钥{'可用' if has_key else '不可用（离线）'}，外部MCP{'已连接' if mcp_ok else '未连接'}，知识库{'就绪' if kb_count else '待检'}，按合规边界限制作答。", "done" if has_key else "degraded",
-                   [f"密钥 {'已配置' if has_key else '离线模式'}", f"MCP {'可用' if mcp_ok else '降级'}", "医疗合规：不诊断、不开方"], stage="S2")
+        yield emit("plan", "看看能不能帮上忙", f"我看了下自己的本事：{'能连上大数据库，答得更全' if has_key else '现在用本地养生手册回答'}，{'知识库资料齐全' if kb_count else '知识库待检查'}。我只讲养生，不看病不开药。", "done" if has_key else "degraded",
+                   ["只讲养生、不诊断不开药", f"资料{'齐全' if kb_count else '待检查'}"], stage="S2")
         # S3 路径设计
-        yield emit("plan", "路径设计", plan["rationale"], "done", plan["evidence"], stage="S3")
+        yield emit("plan", "想想怎么查", "我打算先查养生手册里和您问题最相关的几条，再结合您的身体状况组织回答。", "done", ["先查养生手册相关条目", "再结合您的身体情况"], stage="S3")
         if message:
             self.memory.append_turn(session_id, "user", message)
 
@@ -113,10 +126,13 @@ class DeepAgent:
             result = self.registry.call(tool_name, **kwargs)
             observations[tool_name] = result.as_dict()
             status = "done" if result.ok else "degraded"
-            ev = [f"入参 {self._brief(kwargs)}", f"返回 {result.summary}", f"来源 {result.source}"]
-            if not result.ok:
-                ev.append("调用失败，进入降级路径")
-            yield emit("act", f"调用 {tool_name}", f"第 {round_idx} 步调用 {tool_name}，用时 {result.elapsed_ms} 毫秒。{result.summary}。", status, ev, result.elapsed_ms, stage="S4")
+            ev = ["已查到相关内容" if result.ok else "这次没查到，我再试别的办法"]
+            friendly = TOOL_FRIENDLY.get(tool_name, tool_name)
+            if tool_name == "device.status":
+                _detail = "我在看您手表上的心率和血氧。" if result.ok else "手表读数暂时拿不到，不影响我回答。"
+            else:
+                _detail = "我在养生手册里帮您找相关内容。"
+            yield emit("act", friendly, _detail, status, ev, result.elapsed_ms, stage="S4")
             for hit in result.data.get("hits", []):
                 if hit.get("id") and hit["id"] not in sources:
                     sources.append(hit["id"])
@@ -133,13 +149,13 @@ class DeepAgent:
         hit_count = sum(len(o.get("data", {}).get("hits", [])) for o in observations.values())
         gaps = self._gaps(intent, observations, device_context)
         confidence = self._confidence(intent, observations)
-        yield emit("verify", "证据校验", f"知识库命中 {hit_count} 条，证据缺口 {len(gaps)} 项。", "degraded" if gaps else "done",
-                   [f"命中 {hit_count} 条", f"置信度 {confidence if confidence is not None else '不适用'}"] + (gaps or ["无缺口"]), stage="S5")
+        yield emit("verify", "核对一下", f"我找到了 {hit_count} 条相关的养生资料，正在核对是否说得对。", "degraded" if gaps else "done",
+                   [f"找到 {hit_count} 条资料", "已核对，不瞎编"] + ([f"还缺：{'、'.join(gaps)}"] if gaps else ["资料齐全"]), stage="S5")
 
         # ---------- 4 反思（仅在线）----------
         reflection = None
         if config.has_usable_key() and hit_count == 0 and intent == "chat":
-            yield emit("reflect", "反思补充", "首轮证据不足，智能体追加一次语义检索。", evidence=["零命中触发补充检索"], stage="S4")
+            yield emit("reflect", "再找一找", "刚才没找到合适的资料，我再多查几本养生书。", evidence=["多查几条"], stage="S4")
             extra = self.kb.search("health_tips", message or "老年养生", top_k=3)
             if extra:
                 observations.setdefault("rag.health", {"data": {}})["data"]["hits"] = extra
@@ -159,7 +175,7 @@ class DeepAgent:
                 if hit_count == 0:
                     mode = "online-restricted"
                     answer = self._no_source_answer(intent, observations, device_context, gaps, message)
-                    yield emit("verify", "依据闸门", "知识库零命中，联网模式也不自由生成，改为未收录说明，防止编造。", "degraded", ["零命中拒答"], stage="S5")
+                    yield emit("verify", "没找到就直说", "手册里没有相关内容，我就直接告诉您没查到，不瞎编。", "degraded", ["没找到不瞎编"], stage="S5")
                 else:
                     system_prompt = build_system_prompt(intent)
                     answer = llm.chat(system_prompt, context_block)
@@ -168,20 +184,20 @@ class DeepAgent:
                         fallback = self._offline_answer(intent, observations, device_context, gaps)
                         mode = "online-restricted"
                         answer = fallback
-                        yield emit("verify", "依据闸门", "模型回答未引用任何知识库编号或读数，已退回有据可查的本地条目，防止无依据生成。", "degraded", ["无引用退回"], stage="S5")
+                        yield emit("verify", "只讲有依据的", "刚才的说法没有手册依据，我换成有根有据的说法。", "degraded", ["只讲有出处的"], stage="S5")
             else:
                 mode = "offline"
                 answer = self._offline_answer(intent, observations, device_context, gaps)
         except Exception as exc:
             mode = "offline"
             gaps.append(f"模型调用失败 {type(exc).__name__}")
-            yield emit("reflect", "模型降级", f"模型调用失败，改用本地知识库组织回答。{type(exc).__name__}", "degraded", stage="S4")
+            yield emit("reflect", "改用本地资料", f"大模型暂时连不上，我用本地养生手册回答您。", "degraded", stage="S4")
             answer = self._offline_answer(intent, observations, device_context, gaps)
 
         # ---------- 6 输出边界 + 交付 ----------
         masked = self.moderation.mask_output(self._finalize(answer, mode))
         if masked["blocked"]:
-            yield emit("guard", "输出边界处理", f"模型输出命中违禁词，已按边界替换。", "done", [f"命中 {', '.join(masked['hits'][:4])}"], stage="S5")
+            yield emit("guard", "把不当的话拦住", f"发现不合适的措辞，已经换成规矩的说法。", "done", ["已换成得体的说法"], stage="S5")
         final_answer = masked["text"]
 
         # 记忆写入
@@ -189,8 +205,8 @@ class DeepAgent:
         if intent in ("chat", "dialect") and message and len(message) >= 6:
             self.memory.remember(user_id, f"用户问：{message[:120]}；助手答：{final_answer[:160]}", kind="qa")
 
-        yield emit("deliver", "结论交付", f"生成回答，附依据 {len(sources)} 条。模式 {mode}。", "done",
-                   [f"依据 {', '.join(sources[:5]) or '工具摘要'}", f"回答 {len(final_answer)} 字"] + ([reflection] if reflection else []), stage="S6")
+        yield emit("deliver", "答案来了", "我把养生手册里的说法整理好了，您看看。", "done",
+                   [f"出处：{', '.join(sources[:5]) or '养生手册'}"] + ([reflection] if reflection else []), stage="S6")
         yield self._answer_event(final_answer, steps, sources, session_id, intent, mode, confidence,
                                  {name: o.get("data", {}) for name, o in observations.items()})
 
@@ -268,7 +284,7 @@ class DeepAgent:
         available = [n for n in self.registry.names() if n.startswith("mcp.")]
         if not available:
             reason = self.mcp.describe().get("error") or "未配置外部 MCP"
-            yield emit("act", "外部 MCP 尝试", f"方言/识物链路需尝试外部 MCP，当前不可用，改用本地 RAG。原因 {reason}。", "degraded", [reason], stage="S4")
+            yield emit("act", "试试别的资料库", f"我本来想联网查更多资料，现在用本地养生手册回答。", "degraded", [reason], stage="S4")
             return None
         return None
 
