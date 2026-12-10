@@ -1,0 +1,10 @@
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-dotenv>=1.0.0
+python-multipart>=0.0.9
+
+# 可选。安装后 asr.transcribe 会优先使用本地语音识别 SDK。
+# dashscope>=1.22.1
+
+# 可选。仅重建知识库（build_health_qa.py）时需要解析 docx。
+# python-docx>=1.1.0

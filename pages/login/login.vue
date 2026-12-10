@@ -23,8 +23,8 @@
 				注册
 			</button>
 		</view>
+		<xiaohua-agent />
 	</view>
-
 </template>
 
 <style lang="scss" scoped>

@@ -180,6 +180,8 @@ onMounted(() => {
         @click="switchTimeRange('month')"
       >一月</button>
     </view>
+
+    <xiaohua-agent />
   </view>
 </template>
 

@@ -1,0 +1,49 @@
+{"id": "GD-001", "text": "粤语 我头赤 意思是我头晕", "source": "我头赤", "mandarin": "我头晕", "region": "粤语", "tags": ["身体不适", "头晕"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-002", "text": "粤语 头先赤赤地 意思是头有点晕", "source": "头先赤赤地", "mandarin": "头有点晕", "region": "粤语", "tags": ["身体不适", "头晕"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-003", "text": "粤语 周身骨痛 意思是全身酸痛", "source": "周身骨痛", "mandarin": "全身酸痛", "region": "粤语", "tags": ["身体不适", "酸痛"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-004", "text": "粤语 唔够瞓 意思是睡眠不足", "source": "唔够瞓", "mandarin": "睡眠不足", "region": "粤语", "tags": ["睡眠"], "meta": {"intent": "睡眠描述", "area": "广东"}}
+{"id": "GD-005", "text": "粤语 瞓唔着 意思是睡不着", "source": "瞓唔着", "mandarin": "睡不着", "region": "粤语", "tags": ["睡眠", "失眠"], "meta": {"intent": "睡眠描述", "area": "广东"}}
+{"id": "GD-006", "text": "粤语 心口翳 意思是胸口闷", "source": "心口翳", "mandarin": "胸口闷", "region": "粤语", "tags": ["急症", "胸闷"], "meta": {"intent": "急症预警", "area": "广东"}}
+{"id": "GD-007", "text": "粤语 心口痛 意思是胸口疼", "source": "心口痛", "mandarin": "胸口疼", "region": "粤语", "tags": ["急症", "胸痛"], "meta": {"intent": "急症预警", "area": "广东"}}
+{"id": "GD-008", "text": "粤语 心跳得好快 意思是心跳很快", "source": "心跳得好快", "mandarin": "心跳很快", "region": "粤语", "tags": ["急症", "心慌"], "meta": {"intent": "急症预警", "area": "广东"}}
+{"id": "GD-009", "text": "粤语 透唔到气 意思是喘不上气", "source": "透唔到气", "mandarin": "喘不上气", "region": "粤语", "tags": ["急症", "呼吸困难"], "meta": {"intent": "急症预警", "area": "广东"}}
+{"id": "GD-010", "text": "粤语 冇胃口 意思是没有食欲", "source": "冇胃口", "mandarin": "没有食欲", "region": "粤语", "tags": ["饮食", "食欲"], "meta": {"intent": "饮食描述", "area": "广东"}}
+{"id": "GD-011", "text": "粤语 食唔落 意思是吃不下", "source": "食唔落", "mandarin": "吃不下", "region": "粤语", "tags": ["饮食", "食欲"], "meta": {"intent": "饮食描述", "area": "广东"}}
+{"id": "GD-012", "text": "粤语 食咗饭未 意思是吃过饭了吗", "source": "食咗饭未", "mandarin": "吃过饭了吗", "region": "粤语", "tags": ["饮食", "问候"], "meta": {"intent": "饮食询问", "area": "广东"}}
+{"id": "GD-013", "text": "粤语 饮唔饮汤 意思是喝不喝汤", "source": "饮唔饮汤", "mandarin": "喝不喝汤", "region": "粤语", "tags": ["饮食"], "meta": {"intent": "饮食询问", "area": "广东"}}
+{"id": "GD-014", "text": "粤语 啲血压高咗 意思是血压升高了", "source": "啲血压高咗", "mandarin": "血压升高了", "region": "粤语", "tags": ["血压"], "meta": {"intent": "指标描述", "area": "广东"}}
+{"id": "GD-015", "text": "粤语 血糖高咗 意思是血糖升高了", "source": "血糖高咗", "mandarin": "血糖升高了", "region": "粤语", "tags": ["血糖"], "meta": {"intent": "指标描述", "area": "广东"}}
+{"id": "GD-016", "text": "粤语 个肚唔舒服 意思是肚子不舒服", "source": "个肚唔舒服", "mandarin": "肚子不舒服", "region": "粤语", "tags": ["肠胃"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-017", "text": "粤语 屙唔出 意思是便秘拉不出", "source": "屙唔出", "mandarin": "便秘拉不出", "region": "粤语", "tags": ["肠胃", "便秘"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-018", "text": "粤语 屙烂屎 意思是拉稀腹泻", "source": "屙烂屎", "mandarin": "拉稀腹泻", "region": "粤语", "tags": ["肠胃", "腹泻"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-019", "text": "粤语 风湿发作 意思是关节风湿发作", "source": "风湿发作", "mandarin": "关节风湿发作", "region": "粤语", "tags": ["关节", "骨痛"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-020", "text": "粤语 膝头哥痛 意思是膝盖痛", "source": "膝头哥痛", "mandarin": "膝盖痛", "region": "粤语", "tags": ["关节", "膝盖"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-021", "text": "粤语 条腰好痛 意思是腰很痛", "source": "条腰好痛", "mandarin": "腰很痛", "region": "粤语", "tags": ["腰", "疼痛"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-022", "text": "粤语 脚软 意思是腿脚没力", "source": "脚软", "mandarin": "腿脚没力", "region": "粤语", "tags": ["乏力"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-023", "text": "粤语 成身冇力 意思是全身没力气", "source": "成身冇力", "mandarin": "全身没力气", "region": "粤语", "tags": ["乏力"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-024", "text": "粤语 好攰 意思是很累", "source": "好攰", "mandarin": "很累", "region": "粤语", "tags": ["乏力", "疲劳"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-025", "text": "粤语 作呕 意思是想吐", "source": "作呕", "mandarin": "想吐", "region": "粤语", "tags": ["肠胃", "恶心"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-026", "text": "粤语 发冷 意思是打寒战怕冷", "source": "发冷", "mandarin": "打寒战怕冷", "region": "粤语", "tags": ["发热", "畏寒"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-027", "text": "粤语 发烧 意思是发热发烧", "source": "发烧", "mandarin": "发热发烧", "region": "粤语", "tags": ["发热"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-028", "text": "粤语 咳得好厉害 意思是咳嗽很厉害", "source": "咳得好厉害", "mandarin": "咳嗽很厉害", "region": "粤语", "tags": ["呼吸", "咳嗽"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-029", "text": "粤语 痰好多 意思是痰很多", "source": "痰好多", "mandarin": "痰很多", "region": "粤语", "tags": ["呼吸", "咳嗽"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-030", "text": "粤语 眼瞓 意思是困想睡", "source": "眼瞓", "mandarin": "困想睡", "region": "粤语", "tags": ["睡眠"], "meta": {"intent": "睡眠描述", "area": "广东"}}
+{"id": "GD-031", "text": "粤语 发梦多 意思是做梦多", "source": "发梦多", "mandarin": "做梦多", "region": "粤语", "tags": ["睡眠"], "meta": {"intent": "睡眠描述", "area": "广东"}}
+{"id": "GD-032", "text": "粤语 冇精神 意思是没精神", "source": "冇精神", "mandarin": "没精神", "region": "粤语", "tags": ["乏力"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-033", "text": "粤语 唔舒服 意思是不舒服", "source": "唔舒服", "mandarin": "不舒服", "region": "粤语", "tags": ["身体不适"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-034", "text": "粤语 肚疴 意思是拉肚子", "source": "肚疴", "mandarin": "拉肚子", "region": "粤语", "tags": ["肠胃", "腹泻"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-035", "text": "粤语 湿热 意思是身体湿热不适", "source": "湿热", "mandarin": "身体湿热不适", "region": "粤语", "tags": ["中医", "体质"], "meta": {"intent": "体质描述", "area": "广东"}}
+{"id": "GD-036", "text": "粤语 上火 意思是上火", "source": "上火", "mandarin": "上火", "region": "粤语", "tags": ["中医", "体质"], "meta": {"intent": "体质描述", "area": "广东"}}
+{"id": "GD-037", "text": "粤语 头赤身热 意思是头晕身体发热", "source": "头赤身热", "mandarin": "头晕身体发热", "region": "粤语", "tags": ["发热", "头晕"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-038", "text": "粤语 老人院 意思是养老院", "source": "老人院", "mandarin": "养老院", "region": "粤语", "tags": ["生活"], "meta": {"intent": "生活询问", "area": "广东"}}
+{"id": "GD-039", "text": "粤语 挂号 意思是医院挂号", "source": "挂号", "mandarin": "医院挂号", "region": "粤语", "tags": ["就医"], "meta": {"intent": "就医咨询", "area": "广东"}}
+{"id": "GD-040", "text": "粤语 睇医生 意思是看医生", "source": "睇医生", "mandarin": "看医生", "region": "粤语", "tags": ["就医"], "meta": {"intent": "就医咨询", "area": "广东"}}
+{"id": "GD-041", "text": "粤语 食药 意思是吃药", "source": "食药", "mandarin": "吃药", "region": "粤语", "tags": ["用药"], "meta": {"intent": "用药咨询", "area": "广东"}}
+{"id": "GD-042", "text": "粤语 补身 意思是调理进补", "source": "补身", "mandarin": "调理进补", "region": "粤语", "tags": ["养生", "进补"], "meta": {"intent": "养生咨询", "area": "广东"}}
+{"id": "GD-043", "text": "粤语 养生汤水 意思是养生汤", "source": "养生汤水", "mandarin": "养生汤", "region": "粤语", "tags": ["养生", "饮食"], "meta": {"intent": "养生咨询", "area": "广东"}}
+{"id": "GD-044", "text": "粤语 艾灸 意思是艾灸理疗", "source": "艾灸", "mandarin": "艾灸理疗", "region": "粤语", "tags": ["中医"], "meta": {"intent": "养生咨询", "area": "广东"}}
+{"id": "GD-045", "text": "粤语 血压计量唔准 意思是血压计量不准", "source": "血压计量唔准", "mandarin": "血压计量不准", "region": "粤语", "tags": ["血压"], "meta": {"intent": "指标描述", "area": "广东"}}
+{"id": "GD-046", "text": "粤语 成晚冇瞓 意思是整晚没睡", "source": "成晚冇瞓", "mandarin": "整晚没睡", "region": "粤语", "tags": ["睡眠", "失眠"], "meta": {"intent": "睡眠描述", "area": "广东"}}
+{"id": "GD-047", "text": "粤语 半夜醒 意思是半夜醒来", "source": "半夜醒", "mandarin": "半夜醒来", "region": "粤语", "tags": ["睡眠", "早醒"], "meta": {"intent": "睡眠描述", "area": "广东"}}
+{"id": "GD-048", "text": "粤语 行几步就喘 意思是走几步就喘", "source": "行几步就喘", "mandarin": "走几步就喘", "region": "粤语", "tags": ["呼吸", "乏力"], "meta": {"intent": "症状描述", "area": "广东"}}
+{"id": "GD-049", "text": "粤语 唔想食嘢 意思是不想吃东西", "source": "唔想食嘢", "mandarin": "不想吃东西", "region": "粤语", "tags": ["饮食", "食欲"], "meta": {"intent": "饮食描述", "area": "广东"}}

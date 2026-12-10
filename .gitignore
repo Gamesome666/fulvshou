@@ -17,3 +17,15 @@ Thumbs.db
 # Environment
 .env
 *.local
+ai-server/data/
+ai-server/.venv/
+
+# Python
+__pycache__/
+*.pyc
+Agent/.venv/
+
+# Agent runtime data (profiles / vector / admin / moderation)
+Agent/data/
+Agent/_manual_raw.json
+Agent/tmp_asr/

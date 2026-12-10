@@ -13,8 +13,11 @@ app.$mount()
 
 // #ifdef VUE3
 import { createSSRApp } from 'vue'
+import XiaohuaAgent from './components/xiaohua-agent/xiaohua-agent.vue'
+
 export function createApp() {
   const app = createSSRApp(App)
+  app.component('xiaohua-agent', XiaohuaAgent)
   return {
     app
   }

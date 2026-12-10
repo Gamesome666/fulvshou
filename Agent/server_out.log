@@ -1,0 +1,36 @@
+INFO:     Started server process [21016]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+福禄寿 AI 助手启动: http://0.0.0.0:8001
+模型密钥: sk-***ey | 外部 MCP: none | 知识库: {'dialect_lexicon': 31, 'health_tips': 24, 'object_health': 22}
+INFO:     127.0.0.1:58521 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58527 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58714 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59075 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59076 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59416 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59421 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59717 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59718 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59961 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59962 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60416 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60645 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60646 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61090 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61091 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61385 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61388 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61767 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61768 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61768 - "POST /api/agent/dialect/eval HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62038 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62039 - "POST /api/agent/voice HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62039 - "POST /api/agent/dialect/eval HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64300 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65077 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65144 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65211 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65302 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64991 - "GET /api/health HTTP/1.1" 200 OK

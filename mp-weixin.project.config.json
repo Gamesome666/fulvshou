@@ -1,0 +1,14 @@
+{
+  "description": "福禄寿微信小程序 - 导入此目录到微信开发者工具",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "newFeature": true,
+    "bigPackageSizeSupport": true
+  },
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "fulvshou"
+}

@@ -1,0 +1,351 @@
+"""DeepAgent 智能体框架。
+
+用规划器（Planner）→ 工具选择（Tool Selector）→ 执行（Executor）→ 反思（Reflector）→
+交付（Finalizer）的深度循环编排一次问答。相对原 CTO 固定六阶段，DeepAgent：
+- 自动判断是否需要多轮工具调用（最多 max_steps 轮）
+- 每轮把短期记忆、长期记忆、用户画像拼进上下文
+- 在输入/输出两端挂违禁词边界
+- 以事件流（step）方式逐步推给前端
+
+对外暴露 run() 生成器，产出 step 事件与最终 answer 事件，兼容前端旧结构。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from datetime import datetime
+
+import config
+import llm
+from prompt_loader import build_system_prompt
+
+INTENT_LABEL = {
+    "chat": "健康咨询",
+    "dialect": "方言对话",
+    "vision": "拍照识物",
+    "daily": "每日养生",
+}
+
+FALLBACK_TAIL = "出现持续胸痛、呼吸困难、意识改变或血氧持续偏低，请立即联系家属并就医。"
+
+
+class DeepAgent:
+    def __init__(self, kb, registry, mcp, memory, moderation, max_steps: int = 4):
+        self.kb = kb
+        self.registry = registry
+        self.mcp = mcp
+        self.memory = memory
+        self.moderation = moderation
+        self.max_steps = max_steps
+
+    # ============ 主入口 ============
+    def run(self, request: dict):
+        intent = self._detect_intent(request)
+        session_id = str(request.get("session_id") or "default")
+        user_id = str(request.get("user_id") or "default")
+        message = str(request.get("message") or request.get("hint_text") or "").strip()
+        device_context = request.get("device_context") or {}
+        steps: list[dict] = []
+        sources: list[str] = []
+        index = {"n": 0}
+
+        def emit(phase, name, detail, status="done", evidence=None, elapsed_ms=0):
+            index["n"] += 1
+            step = {
+                "index": index["n"], "phase": phase, "name": name, "detail": detail,
+                "status": status, "evidence": [str(x)[:200] for x in (evidence or [])][:8],
+                "elapsed_ms": elapsed_ms, "ts": datetime.now().strftime("%H:%M:%S"),
+            }
+            steps.append(step)
+            if config.STEP_PACE_MS > 0:
+                time.sleep(config.STEP_PACE_MS / 1000.0)
+            return {"event": "step", "data": step}
+
+        # ---------- 0 输入安全边界 ----------
+        guard = self.moderation.check_input(message)
+        if guard["blocked"]:
+            yield emit("guard", "输入边界拦截", "用户输入命中违禁词或危险话题，智能体按边界拒答。", "blocked",
+                       [f"命中 {', '.join(guard['hits'])}", "按合规边界处理，不作进一步推理"])
+            self.memory.append_turn(session_id, "user", message)
+            self.memory.append_turn(session_id, "assistant", guard["reply"])
+            yield self._answer_event(guard["reply"], steps, sources, session_id, intent, "blocked", None, {})
+            return
+
+        profile = self.memory.profile(user_id)
+
+        # ---------- 1 规划 ----------
+        plan = self._plan(intent, message, device_context, profile, session_id)
+        yield emit("plan", "任务规划", plan["rationale"], evidence=plan["evidence"])
+        if message:
+            self.memory.append_turn(session_id, "user", message)
+
+        # ---------- 2 工具执行循环 ----------
+        observations: dict[str, dict] = {}
+        for round_idx, tool_name in enumerate(plan["tools"], 1):
+            kwargs = self._tool_args(tool_name, intent, request, observations, device_context, session_id, user_id, message)
+            result = self.registry.call(tool_name, **kwargs)
+            observations[tool_name] = result.as_dict()
+            status = "done" if result.ok else "degraded"
+            ev = [f"入参 {self._brief(kwargs)}", f"返回 {result.summary}", f"来源 {result.source}"]
+            if not result.ok:
+                ev.append("调用失败，进入降级路径")
+            yield emit("act", f"调用 {tool_name}", f"第 {round_idx} 步调用 {tool_name}，用时 {result.elapsed_ms} 毫秒。{result.summary}。", status, ev, result.elapsed_ms)
+            for hit in result.data.get("hits", []):
+                if hit.get("id") and hit["id"] not in sources:
+                    sources.append(hit["id"])
+            if result.data.get("tip_id") and result.data["tip_id"] not in sources:
+                sources.append(result.data["tip_id"])
+
+        # MCP 辅助（方言/识物必须尝试）
+        if intent in ("dialect", "vision"):
+            mcp_ev = self._try_mcp(intent, request, observations, emit)
+            if mcp_ev is None:
+                pass
+
+        # ---------- 3 交叉校验 ----------
+        hit_count = sum(len(o.get("data", {}).get("hits", [])) for o in observations.values())
+        gaps = self._gaps(intent, observations, device_context)
+        confidence = self._confidence(intent, observations)
+        yield emit("verify", "证据校验", f"知识库命中 {hit_count} 条，证据缺口 {len(gaps)} 项。", "degraded" if gaps else "done",
+                   [f"命中 {hit_count} 条", f"置信度 {confidence if confidence is not None else '不适用'}"] + (gaps or ["无缺口"]))
+
+        # ---------- 4 反思（仅在线）----------
+        reflection = None
+        if config.has_usable_key() and hit_count == 0 and intent == "chat":
+            yield emit("reflect", "反思补充", "首轮证据不足，智能体追加一次语义检索。", evidence=["零命中触发补充检索"])
+            extra = self.kb.search("health_tips", message or "老年养生", top_k=3)
+            if extra:
+                observations.setdefault("rag.health", {"data": {}})["data"]["hits"] = extra
+                for h in extra:
+                    if h["id"] not in sources:
+                        sources.append(h["id"])
+                reflection = f"补充召回 {len(extra)} 条"
+
+        # ---------- 5 生成回答 ----------
+        mode = "online"
+        context_block = self._build_context(intent, request, observations, device_context, profile, session_id, user_id, message, gaps)
+        profile.observe(message, intent, self._extract_entities(message))
+        try:
+            if config.has_usable_key():
+                system_prompt = build_system_prompt(intent)
+                answer = llm.chat(system_prompt, context_block)
+            else:
+                mode = "offline"
+                answer = self._offline_answer(intent, observations, device_context, gaps)
+        except Exception as exc:
+            mode = "offline"
+            gaps.append(f"模型调用失败 {type(exc).__name__}")
+            yield emit("reflect", "模型降级", f"模型调用失败，改用本地知识库组织回答。{type(exc).__name__}", "degraded")
+            answer = self._offline_answer(intent, observations, device_context, gaps)
+
+        # ---------- 6 输出边界 + 交付 ----------
+        masked = self.moderation.mask_output(self._finalize(answer, mode))
+        if masked["blocked"]:
+            yield emit("guard", "输出边界处理", f"模型输出命中违禁词，已按边界替换。", "done", [f"命中 {', '.join(masked['hits'][:4])}"])
+        final_answer = masked["text"]
+
+        # 记忆写入
+        self.memory.append_turn(session_id, "assistant", final_answer)
+        if intent in ("chat", "dialect") and message and len(message) >= 6:
+            self.memory.remember(user_id, f"用户问：{message[:120]}；助手答：{final_answer[:160]}", kind="qa")
+
+        yield emit("deliver", "结论交付", f"生成回答，附依据 {len(sources)} 条。模式 {mode}。", "done",
+                   [f"依据 {', '.join(sources[:5]) or '工具摘要'}", f"回答 {len(final_answer)} 字"] + ([reflection] if reflection else []))
+        yield self._answer_event(final_answer, steps, sources, session_id, intent, mode, confidence,
+                                 {name: o.get("data", {}) for name, o in observations.items()})
+
+    # ============ 规划器 ============
+    def _plan(self, intent, message, device_context, profile, session_id) -> dict:
+        if intent == "dialect":
+            tools = ["asr.transcribe", "rag.dialect", "dialect.normalize", "rag.health"]
+            rationale = "方言对话：先转写录音，再归一化为普通话，最后按普通话检索养生知识库。"
+        elif intent == "vision":
+            tools = ["vision.recognize", "rag.object", "rag.health"]
+            rationale = "拍照识物：先识别物品，再检索物品养生知识，补充通用养生条目。"
+        elif intent == "daily":
+            tools = ["device.status", "rag.health", "health.daily_tip"]
+            rationale = "每日养生：读取设备读数，检索知识库，按日期去重选取一条推荐。"
+        else:
+            tools = ["device.status", "rag.health_qa", "rag.health"]
+            rationale = "健康咨询：读取设备读数作参照，优先检索养生问答手册（ 170 条）与每日养生知识库取证。"
+        prof = profile.summary_text()
+        return {"tools": tools, "rationale": rationale,
+                "evidence": [f"意图 {INTENT_LABEL[intent]}", f"工具序列 {' → '.join(tools)}", f"用户画像 {prof}"]}
+
+    # ============ 上下文组装 ============
+    def _build_context(self, intent, request, observations, device_context, profile, session_id, user_id, message, gaps):
+        parts = [f"意图 {INTENT_LABEL[intent]}", f"用户输入 {message[:300] or '无'}"]
+        parts.append(f"用户画像 {profile.summary_text()}")
+        parts.append(f"短期会话记忆：\n{self.memory.short_block(session_id)}")
+        parts.append(f"长期记忆召回：\n{self.memory.recall_block(user_id, message or INTENT_LABEL[intent])}")
+        for name, obs in observations.items():
+            data = obs.get("data", {})
+            brief = {k: v for k, v in data.items() if k not in ("hits", "tip")}
+            if data.get("hits"):
+                brief["hits"] = [{"id": h["id"], "text": h.get("text", "")[:220]} for h in data["hits"][:3]]
+            if data.get("tip"):
+                brief["tip"] = {k: data["tip"].get(k) for k in ("id", "title", "content", "tags")}
+            parts.append(f"工具 {name} 返回 {json.dumps(brief, ensure_ascii=False, default=str)[:900]}")
+        parts.append(f"设备读数 {json.dumps(device_context, ensure_ascii=False)[:300]}")
+        parts.append(f"证据缺口 {'、'.join(gaps) or '无'}")
+        parts.append("结合用户画像与长期记忆个性化回答；引用知识库条目编号；不诊断、不开处方；给出就医提示。")
+        return "\n\n".join(parts)
+
+    # ============ 工具入参 ============
+    def _tool_args(self, name, intent, request, observations, device_context, session_id, user_id, message):
+        hint_text = str(request.get("hint_text") or "").strip()
+        dialect_hint = str(request.get("dialect_hint") or "").strip()
+        asr_data = observations.get("asr.transcribe", {}).get("data", {})
+        norm_data = observations.get("dialect.normalize", {}).get("data", {})
+        vision_data = observations.get("vision.recognize", {}).get("data", {})
+        topic = self.memory.short_block(session_id, limit=3).replace("user: ", "").replace("assistant: ", " ")
+        if name == "device.status":
+            return {"fallback": device_context}
+        if name == "rag.health":
+            q = norm_data.get("mandarin") or vision_data.get("name") or message or topic or "老年养生"
+            return {"query": q}
+        if name == "rag.health_qa":
+            q = norm_data.get("mandarin") or vision_data.get("name") or message or topic or "老年养生"
+            return {"query": q}
+        if name == "asr.transcribe":
+            return {"audio_path": request.get("audio_path", ""), "hint_text": hint_text, "dialect_hint": dialect_hint}
+        if name == "rag.dialect":
+            return {"query": asr_data.get("text") or hint_text or message}
+        if name == "dialect.normalize":
+            return {"raw_text": asr_data.get("text") or hint_text or message, "dialect_hint": dialect_hint}
+        if name == "vision.recognize":
+            return {"image_data_url": request.get("image_data_url", ""), "image_path": request.get("image_path", ""), "hint_text": hint_text, "mime": request.get("mime", "image/jpeg")}
+        if name == "rag.object":
+            return {"query": vision_data.get("name") or hint_text or message}
+        if name == "health.daily_tip":
+            return {"day": request.get("day", ""), "user_id": user_id,
+                    "recent_ids": request.get("recent_ids") or self.memory.profile(user_id).data.get("_recent_tips", []),
+                    "topic": topic}
+        return {}
+
+    def _try_mcp(self, intent, request, observations, emit):
+        available = [n for n in self.registry.names() if n.startswith("mcp.")]
+        if not available:
+            reason = self.mcp.describe().get("error") or "未配置外部 MCP"
+            yield emit("act", "外部 MCP 尝试", f"方言/识物链路需尝试外部 MCP，当前不可用，改用本地 RAG。原因 {reason}。", "degraded", [reason])
+            return None
+        return None
+
+    # ============ 校验与置信 ============
+    def _gaps(self, intent, observations, device_context):
+        gaps = []
+        if not config.has_usable_key():
+            gaps.append("离线模式：仅本地证据")
+        if not self.mcp.describe().get("available") and intent in ("dialect", "vision"):
+            gaps.append("外部 MCP 不可用")
+        hit_count = sum(len(o.get("data", {}).get("hits", [])) for o in observations.values())
+        if hit_count == 0:
+            gaps.append("知识库零命中")
+        dev = observations.get("device.status", {}).get("data", {})
+        if not dev.get("available"):
+            gaps.append("设备读数不可用")
+        return gaps
+
+    def _confidence(self, intent, observations):
+        if intent == "dialect":
+            return observations.get("dialect.normalize", {}).get("data", {}).get("confidence")
+        if intent == "vision":
+            return observations.get("vision.recognize", {}).get("data", {}).get("confidence")
+        return None
+
+    # ============ 离线回答 ============
+    def _offline_answer(self, intent, observations, device_context, gaps):
+        def data(n):
+            return observations.get(n, {}).get("data", {})
+
+        health_hits = data("rag.health").get("hits", [])
+        qa_hits = data("rag.health_qa").get("hits", [])
+        health_line = ""
+        if qa_hits:
+            h = qa_hits[0]
+            body = h.get("answer") or h.get("content") or h.get("text")
+            health_line = f"养生手册条目 {h['id']}《{h.get('question','')}》建议：{body}"
+        elif health_hits:
+            h = health_hits[0]
+            health_line = f"知识库条目 {h['id']} 记录：{h.get('content') or h.get('text')}"
+        device_line = ""
+        if device_context.get("heartRate"):
+            device_line = f" 本次心率 {device_context.get('heartRate')}，血氧 {device_context.get('bloodOxygen', '未提供')}。"
+        if intent == "dialect":
+            norm = data("dialect.normalize")
+            raw = norm.get("raw") or "未取得口述"
+            man = norm.get("mandarin") or raw
+            return f"识别原始口述：{raw}。普通话转写：{man}，方言归属 {norm.get('region','未判定')}，置信度 {norm.get('confidence',0)}。{health_line}{device_line}{FALLBACK_TAIL}"
+        if intent == "vision":
+            vis = data("vision.recognize")
+            if vis.get("restricted"):
+                return f"该图片含受限内容，不予处理。{FALLBACK_TAIL}"
+            obj = data("rag.object").get("hits", [])
+            if obj:
+                return f"识别为 {vis.get('name','未识别')}，条目 {obj[0]['id']} 养生关联：{obj[0].get('relation') or obj[0].get('text')}。{health_line}{FALLBACK_TAIL}"
+            return f"识别为 {vis.get('name','未识别')}，知识库未收录该物品，不补写功效。{FALLBACK_TAIL}"
+        if intent == "daily":
+            tip = data("health.daily_tip").get("tip", {})
+            if tip:
+                return f"今日养生来自条目 {tip.get('id')}《{tip.get('title')}》：{tip.get('content')}{device_line}有基础疾病请先咨询医生。"
+            return f"暂无推荐条目。{FALLBACK_TAIL}"
+        return f"{health_line or '知识库本次未命中，不补写细节。'}{device_line}{FALLBACK_TAIL}"
+
+    def _finalize(self, answer, mode):
+        text = (answer or "").strip() or f"本次未取得可用证据，不生成推测性回答。{FALLBACK_TAIL}"
+        if "就医" not in text and "医生" not in text:
+            text += " 有基础疾病或正在服药，请先咨询医生。"
+        if mode == "offline" and "离线模式" not in text:
+            text += " 本次为离线模式，内容来自本地知识库。"
+        return text
+
+    # ============ 工具 ============
+    def _answer_event(self, answer, steps, sources, session_id, intent, mode, confidence, detail):
+        return {"event": "answer", "data": {
+            "answer": answer, "steps": steps, "sources": sources[:8], "intent": intent,
+            "session_id": session_id, "mode": mode, "confidence": confidence, "detail": detail}}
+
+    def _detect_intent(self, request):
+        it = str(request.get("intent") or "").strip()
+        if it in INTENT_LABEL:
+            return it
+        m = str(request.get("message") or "")
+        if any(w in m for w in ("拍照", "图片", "这是什么", "识别一下")):
+            return "vision"
+        if any(w in m for w in ("方言", "口音", "讲一句")):
+            return "dialect"
+        if any(w in m for w in ("今日推荐", "每天推荐", "每日一条")):
+            return "daily"
+        return "chat"
+
+    @staticmethod
+    def _extract_entities(message):
+        ents = {}
+        m = re.search(r"(\d{2,3})\s*(?:岁|周岁)", message)
+        if m:
+            try:
+                age = int(m.group(1))
+                if 0 < age < 120:
+                    ents["age"] = age
+            except ValueError:
+                pass
+        for kw, label in (("高血压", "conditions"), ("糖尿病", "conditions"), ("心脏病", "conditions"), ("痛风", "conditions")):
+            if kw in message:
+                ents.setdefault(label, [])
+                if kw not in ents[label]:
+                    ents[label].append(kw)
+        for kw in ("粤语", "广东话", "白话", "客家话", "潮汕话"):
+            if kw in message:
+                ents["dialect"] = kw
+                break
+        for kw in ("广州", "深圳", "佛山", "东莞", "中山", "珠海"):
+            if kw in message:
+                ents["region"] = kw
+                break
+        return ents
+
+    @staticmethod
+    def _brief(kwargs):
+        return ", ".join(f"{k}={str(v)[:40]}" for k, v in kwargs.items())[:200] or "无入参"

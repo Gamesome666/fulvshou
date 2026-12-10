@@ -8,7 +8,7 @@
 module.exports = {
   port: 3000,
   // 局域网 IP（ipconfig WLAN IPv4），供手机/小程序访问
-  lanHost: '172.20.10.5',
+  lanHost: '172.16.144.177',
 
   dataSource: 'weart',
 

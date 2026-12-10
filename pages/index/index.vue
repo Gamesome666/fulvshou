@@ -129,6 +129,8 @@ onMounted(() => {
         </view>
       </view>
     </view>
+
+    <xiaohua-agent />
   </view>
 </template>
 

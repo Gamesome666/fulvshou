@@ -132,9 +132,40 @@ npm run dev:mp-weixin
 | `/api/user` | GET | 获取用户信息 |
 | `/api/data` | POST | 手动推送数据（测试用） |
 
+## AI 助手
+
+应用内六个页面都叠了一个悬浮 AI 入口，点开后是「小花」助手面板。面板只有一条对话流，底部一条输入栏同时承载文字提问、语音识别和拍照上传，界面不设模式切换。
+
+输入框里写普通话句子走对话链路，写方言句子会自动走方言识别链路。点麦克风说话，录音结束后识别结果作为一条消息进入对话。点相机拍照或从相册选图，图片与物品识别结果同样进入对话。输入栏上方的今日推荐条点击后把当天推荐发成一条消息。每条助手消息自带思考过程折叠区，服务按 CTO 六阶段决策链逐条推送目标澄清、约束盘点、路径设计、执行取证、交叉校验、结论交付，用户可展开任意一条回答查看依据。
+
+后端代码与提示词治理层放在 `Agent/` 目录，端口 8001。
+
+```
+Agent/
+├── .env                 密钥与运行参数，已排除入库
+├── prompts/             规则边界、CTO 思维链、四条业务链路、验收标准
+├── knowledge/           方言词库、物品养生库、每日养生知识，均为 JSONL
+├── rag.py               BM25 检索
+├── tools.py             工具注册表
+├── mcp_client.py        外部 MCP 客户端
+├── cto_chain.py         六阶段决策链
+├── server.py            FastAPI 入口
+├── selfcheck.py         验收自检
+└── README.md            启动与配置说明
+```
+
+启动顺序：先在 `Agent/` 下执行 `python server.py`，再启动前端。`utils/config.js` 里的 `AGENT_PORT` 取 8001。H5 下 Agent 地址按浏览器当前访问的主机名自动拼接，换网络不用改配置，小程序端回退到 `SERVER_HOST`。密钥写在 `Agent/.env` 的 `DASHSCOPE_API_KEY`，源码里不出现密钥。密钥留空时服务进入离线验收模式，RAG、工具、思维链与四条业务链路仍可运行。
+
+外部 MCP 在 `.env` 里配 `MCP_SERVER_URL` 或 `MCP_SERVER_COMMAND`。未配置时方言与拍照链路在 S4 阶段记录降级步骤，主链路改走本地知识库。详细规则边界、接口表和验收编号见 `Agent/README.md` 与 `Agent/prompts/90_验收标准.md`。
+
+执行 `python Agent/selfcheck.py` 可逐条检查验收标准，脚本不依赖 FastAPI，也不需要启动服务。
+
+`ai-server/` 是早期版本，端口 8000，只做 ReAct 对话与语音转写，保留作对照，前端已不再指向它。
+
 ## 技术栈
 
 - **前端**: uni-app (Vue 3)
 - **后端**: Node.js + Express
-- **通信**: MQTT + WebSocket
+- **AI 服务**: Python + FastAPI + BM25 知识库 + 外部 MCP
+- **通信**: MQTT + WebSocket + SSE
 - **样式**: SCSS

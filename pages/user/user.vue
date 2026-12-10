@@ -106,6 +106,8 @@ onMounted(() => {
         删除设备
       </button>
     </view>
+
+    <xiaohua-agent />
   </view>
 </template>
 
