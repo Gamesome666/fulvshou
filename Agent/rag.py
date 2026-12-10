@@ -99,7 +99,7 @@ class Collection:
                     "score": round(score, 3),
                     "text": doc["text"],
                     "collection": self.name,
-                    **{key: doc[key] for key in ("tags", "meta", "source", "mandarin", "region", "name", "category", "relation", "caution", "title", "content") if key in doc},
+                    **{key: doc[key] for key in ("tags", "meta", "source", "mandarin", "region", "name", "category", "relation", "caution", "title", "content", "question", "answer", "section") if key in doc},
                 }
             )
         return hits
