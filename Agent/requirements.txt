@@ -3,8 +3,13 @@ uvicorn[standard]>=0.27.0
 python-dotenv>=1.0.0
 python-multipart>=0.0.9
 
-# 可选。安装后 asr.transcribe 会优先使用本地语音识别 SDK。
+# 语音识别必需依赖（缺这些会导致语音识别静默失效）
+vosk>=0.3.45          # 离线中文语音识别引擎
+av>=12.0.0            # PyAV：音频解码为 PCM
+numpy>=1.24.0         # 音频数组处理
+
+# 可选：asr.transcribe 云端识别用到 dashscope SDK
 # dashscope>=1.22.1
 
-# 可选。仅重建知识库（build_health_qa.py）时需要解析 docx。
+# 可选：本地重建知识库（build_health_qa.py 时需要）用 docx
 # python-docx>=1.1.0
