@@ -30,6 +30,13 @@ const dialectHint = ref('粤语');
 const recording = ref(false);
 const audioLevel = ref(0);     // 0~100 实时音量，驱动录音波形条
 const audioSeconds = ref(0);   // 已录音秒数
+
+/* ---------- 语音播报 TTS ---------- */
+const ttsSupported = ref(false); // 当前环境是否支持语音播报
+const ttsEnabled = ref(true);    // 自动播报开关（收到回答后自动读）
+const speakingKey = ref('');     // 正在播报的消息 key，用于按钮高亮/停止
+let ttsUtter = null;             // 当前 Utterance 实例
+let ttsTimer = null;             // 兜底重置定时器
 const voiceError = ref('');    // 录音过程中的错误说明
 const micDiag = ref('');        // 麦克风环境诊断说明
 const evalTargets = reactive({});  // 每条语音消息的校验状态：{ [key]: { ref, result, loading, error } }
@@ -73,6 +80,104 @@ function toast(title) {
 }
 
 function noop() {}
+
+/* ---------- 语音播报：把 AI 回答念出来 ---------- */
+/** 清洗文本，去掉标记/链接/多余符号，让朗读更自然 */
+function cleanForSpeech(text) {
+  return String(text || '')
+    .replace(/https?:\/\/[^\s]+/g, '')
+    .replace(/[*#_>`~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** 检测播报能力：H5 用 speechSynthesis，小程序改用 TTS 插件或降级提示 */
+function detectTts() {
+  // #ifdef H5
+  ttsSupported.value = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+  // #endif
+  // #ifndef H5
+  ttsSupported.value = false;
+  // #endif
+}
+
+/** 选一个中文语音，优先 zh-CN 女声 */
+function pickVoice() {
+  // #ifdef H5
+  if (!('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const zh = voices.filter(v => /zh|chinese|mandarin|中文|普通话/i.test(v.lang + ' ' + v.name));
+  const prefer = zh.find(v => /zh[-_]?CN|xiaoxiao|huihui|yaoyao|female|女/i.test(v.lang + ' ' + v.name));
+  return prefer || zh[0] || null;
+  // #endif
+  // #ifndef H5
+  return null;
+  // #endif
+}
+
+/** 停止当前播报 */
+function stopSpeak() {
+  // #ifdef H5
+  try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+  // #endif
+  if (ttsTimer) { clearTimeout(ttsTimer); ttsTimer = null; }
+  speakingKey.value = '';
+  ttsUtter = null;
+}
+
+/** 播报一段文字。key 用于标记当前哪条在播 */
+function speak(text, key) {
+  const pure = cleanForSpeech(text);
+  if (!pure) return;
+  if (!ttsSupported.value) {
+    toast('当前环境不支持语音播报');
+    return;
+  }
+  // 同一条再点一次 = 停止
+  if (key && speakingKey.value === key) {
+    stopSpeak();
+    return;
+  }
+  stopSpeak();
+  // #ifdef H5
+  try {
+    const u = new SpeechSynthesisUtterance(pure);
+    u.lang = 'zh-CN';
+    u.rate = 1.0;
+    u.pitch = 1.0;
+    u.volume = 1.0;
+    const v = pickVoice();
+    if (v) u.voice = v;
+    u.onend = () => { if (speakingKey.value === key) speakingKey.value = ''; };
+    u.onerror = () => { if (speakingKey.value === key) speakingKey.value = ''; };
+    ttsUtter = u;
+    speakingKey.value = key || 'auto';
+    window.speechSynthesis.speak(u);
+    // 兜底：部分浏览器 onend 不触发，按文本长度估算最长时长后强制复位
+    const estMs = Math.min(1500 + pure.length * 240, 120000);
+    ttsTimer = setTimeout(() => {
+      if (speakingKey.value === (key || 'auto')) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        speakingKey.value = '';
+      }
+      ttsTimer = null;
+    }, estMs);
+  } catch (e) {
+    toast('语音播报失败');
+    speakingKey.value = '';
+  }
+  // #endif
+  // #ifndef H5
+  // 小程序/App：无原生 speechSynthesis，提示用户
+  toast('当前端暂不支持语音播报');
+  // #endif
+}
+
+/** 点气泡上的播报按钮 */
+function toggleSpeak(msg) {
+  const key = msg.uid || ('idx-' + messages.value.indexOf(msg));
+  speak(msg.content, key);
+}
 
 function scrollToBottom() {
   nextTick(() => {
@@ -164,6 +269,10 @@ function complete(seq, pending, answer, extra = {}) {
   Object.assign(pending, extra);
   endTurn();
   scrollToBottom();
+  // 自动播报：开了开关且非空回答时，念出结论
+  if (ttsEnabled.value && pending.content && pending.content !== '本次没有生成回答') {
+    speak(pending.content, pending.uid || ('idx-' + messages.value.indexOf(pending)));
+  }
 }
 
 function fail(seq, pending, prefix, err) {
@@ -677,6 +786,13 @@ async function submitImage(path) {
 
 /* ---------- 生命周期 ---------- */
 onMounted(() => {
+  detectTts();
+  // 语音列表异步加载，加载后能拿到更合适的中文声音
+  // #ifdef H5
+  if ('speechSynthesis' in window) {
+    try { window.speechSynthesis.onvoiceschanged = () => {}; } catch (e) {}
+  }
+  // #endif
   // #ifdef MP-WEIXIN || APP-PLUS
   try {
     recorder = uni.getRecorderManager();
@@ -720,6 +836,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   lockPageScroll(false);
+  stopSpeak();
   if (activeTask && activeTask.abort) activeTask.abort();
   if (recordTimer) clearTimeout(recordTimer);
   if (recordTimer2) clearTimeout(recordTimer2);
@@ -761,6 +878,12 @@ onUnmounted(() => {
         <text class="status-item" :class="{ ok: serviceOnline }">服务 {{ serviceOnline ? '在线' : '离线' }}</text>
         <text class="status-item" :class="{ ok: modelReady }">模型 {{ modelReady ? '已配置' : '离线' }}</text>
         <text class="status-item">{{ mcpLabel }}</text>
+        <text
+          v-if="ttsSupported"
+          class="status-item tts-toggle"
+          :class="{ ok: ttsEnabled }"
+          @click="ttsEnabled = !ttsEnabled"
+        >语音{{ ttsEnabled ? '开' : '关' }}</text>
       </view>
 
       <scroll-view class="msg-list" scroll-y :scroll-top="scrollTop">
@@ -794,6 +917,13 @@ onUnmounted(() => {
             <!-- 结论：思考步骤全部完成后才显示 -->
             <text v-if="msg.content" class="msg-text conclusion">{{ msg.content }}</text>
             <text v-else-if="msg.pending" class="msg-text waiting">{{ msg.steps.length ? '小花正在推理，稍后给出结论…' : '小花正在整理依据…' }}</text>
+            <view v-if="msg.role === 'assistant' && msg.content && !msg.pending && ttsSupported" class="tts-row">
+              <text
+                class="tts-btn"
+                :class="{ speaking: speakingKey === (msg.uid || ('idx-' + messages.indexOf(msg))) }"
+                @click="toggleSpeak(msg)"
+              >{{ speakingKey === (msg.uid || ('idx-' + messages.indexOf(msg))) ? '⏹ 停止播报' : '🔊 播报回答' }}</text>
+            </view>
 
             <view v-if="msg.dialect" class="inline-meta">
               <text class="meta-line">原句 {{ msg.dialect.raw }}</text>
@@ -1051,6 +1181,18 @@ onUnmounted(() => {
 
   .status-item.ok {
     color: #1e8f7c;
+  }
+
+  .tts-toggle {
+    cursor: pointer;
+    border: 0.5px solid rgba(42, 130, 228, 0.3);
+    color: #2a82e4;
+
+    &.ok {
+      background: #e6f6f2;
+      color: #16a34a;
+      border-color: rgba(22, 163, 74, 0.35);
+    }
   }
 }
 
@@ -1430,6 +1572,28 @@ onUnmounted(() => {
 
 .msg-text.waiting {
   color: #94a3b8;
+}
+
+/* 语音播报按钮 */
+.tts-row {
+  margin-top: 5px;
+}
+
+.tts-btn {
+  display: inline-block;
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 3px 9px;
+  border-radius: 10px;
+  color: #2a82e4;
+  background: rgba(42, 130, 228, 0.1);
+  border: 0.5px solid rgba(42, 130, 228, 0.25);
+
+  &.speaking {
+    color: #b91c1c;
+    background: rgba(220, 38, 38, 0.1);
+    border-color: rgba(220, 38, 38, 0.3);
+  }
 }
 
 .step-top {
