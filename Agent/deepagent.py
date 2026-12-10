@@ -127,10 +127,23 @@ class DeepAgent:
         mode = "online"
         context_block = self._build_context(intent, request, observations, device_context, profile, session_id, user_id, message, gaps)
         profile.observe(message, intent, self._extract_entities(message))
+        hit_count = sum(len(o.get("data", {}).get("hits", [])) for o in observations.values())
         try:
             if config.has_usable_key():
-                system_prompt = build_system_prompt(intent)
-                answer = llm.chat(system_prompt, context_block)
+                # 硬约束一：知识库零命中时不得自由生成，走“未收录”拒绝模板
+                if hit_count == 0:
+                    mode = "online-restricted"
+                    answer = self._no_source_answer(intent, observations, device_context, gaps, message)
+                    yield emit("verify", "依据闸门", "知识库零命中，联网模式也不自由生成，改为未收录说明，防止编造。", "degraded", ["零命中拒答"])
+                else:
+                    system_prompt = build_system_prompt(intent)
+                    answer = llm.chat(system_prompt, context_block)
+                    # 硬约束二：联网回答必须可对应到条目编号或设备读数，否则退回离线模板
+                    if not self._has_citation(answer, sources, device_context):
+                        fallback = self._offline_answer(intent, observations, device_context, gaps)
+                        mode = "online-restricted"
+                        answer = fallback
+                        yield emit("verify", "依据闸门", "模型回答未引用任何知识库编号或读数，已退回有据可查的本地条目，防止无依据生成。", "degraded", ["无引用退回"])
             else:
                 mode = "offline"
                 answer = self._offline_answer(intent, observations, device_context, gaps)
@@ -191,6 +204,7 @@ class DeepAgent:
         parts.append(f"设备读数 {json.dumps(device_context, ensure_ascii=False)[:300]}")
         parts.append(f"证据缺口 {'、'.join(gaps) or '无'}")
         parts.append("结合用户画像与长期记忆个性化回答；引用知识库条目编号；不诊断、不开处方；给出就医提示。")
+        parts.append("硬规则：上面工具返回的知识库条目是唯一可用依据。回答里每一条具体结论都必须能对应到某个 QA-xxx/HT-xxx 条目原文，并在句末标注该编号；上面没有任何知识库命中时，直接回复“这个问题知识库没有收录可核实的资料，我不编造答案”，绝不凭常识补充。禁止虚构条目编号、数据、研究或机构名称。")
         return "\n\n".join(parts)
 
     # ============ 工具入参 ============
@@ -299,7 +313,37 @@ class DeepAgent:
             text += " 有基础疾病或正在服药，请先咨询医生。"
         if mode == "offline" and "离线模式" not in text:
             text += " 本次为离线模式，内容来自本地知识库。"
+        if mode == "online-restricted" and "未收录" not in text:
+            text += " 本条知识库未收录，我不做推测性补充。"
         return text
+
+    def _no_source_answer(self, intent, observations, device_context, gaps, message):
+        """联网模式但知识库零命中时的硬约束回答。不得自由生成任何新事实。"""
+        dev_line = ""
+        if device_context.get("heartRate"):
+            dev_line = f" 当前设备读数：心率 {device_context.get('heartRate')}，血氧 {device_context.get('bloodOxygen', '未提供')}。"
+        vis = observations.get("vision.recognize", {}).get("data", {})
+        if intent == "vision" and vis.get("name"):
+            return (f"识别为 {vis.get('name')}，但知识库未收录该物品的养生资料，"
+                    f"我不补写成份、功效或禁忌。{dev_line}{FALLBACK_TAIL}")
+        if intent == "dialect":
+            norm = observations.get("dialect.normalize", {}).get("data", {})
+            raw = norm.get("raw") or "未取得口述"
+            man = norm.get("mandarin") or raw
+            return (f"识别原始口述：{raw}。普通话转写：{man}，方言归属 {norm.get('region','未判定')}。"
+                    f"但知识库未收录与该说法匹配的养生资料，我不做推测性回答。{dev_line}{FALLBACK_TAIL}")
+        return (f"这个问题知识库没有收录可核实的资料，我不编造答案。{dev_line}"
+                f"建议把问题说得更具体，或直接咨询医生。{FALLBACK_TAIL}")
+
+    def _has_citation(self, answer, sources, device_context):
+        """依据校验：联网回答必须能对应到条目编号或设备读数，否则视为无依据。"""
+        text = answer or ""
+        for sid in sources:
+            if sid and sid in text:
+                return True
+        if device_context.get("heartRate") and str(device_context.get("heartRate")) in text:
+            return True
+        return False
 
     # ============ 工具 ============
     def _answer_event(self, answer, steps, sources, session_id, intent, mode, confidence, detail):
