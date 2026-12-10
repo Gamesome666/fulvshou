@@ -37,6 +37,7 @@ const ttsEnabled = ref(true);    // 自动播报开关（收到回答后自动�
 const speakingKey = ref('');     // 正在播报的消息 key，用于按钮高亮/停止
 let ttsUtter = null;             // 当前 Utterance 实例
 let ttsTimer = null;             // 兜底重置定时器
+let greetedVoice = false;        // 是否已语音过开场引导
 const voiceError = ref('');    // 录音过程中的错误说明
 const micDiag = ref('');        // 麦克风环境诊断说明
 const evalTargets = reactive({});  // 每条语音消息的校验状态：{ [key]: { ref, result, loading, error } }
@@ -143,7 +144,7 @@ function speak(text, key) {
   try {
     const u = new SpeechSynthesisUtterance(pure);
     u.lang = 'zh-CN';
-    u.rate = 1.0;
+    u.rate = 0.88; // 放慢语速，老人听得更清楚
     u.pitch = 1.0;
     u.volume = 1.0;
     const v = pickVoice();
@@ -313,6 +314,16 @@ watch(panelOpen, (open) => lockPageScroll(open));
 
 function togglePanel() {
   panelOpen.value = !panelOpen.value;
+  if (panelOpen.value) {
+    // 老年友好：第一次打开面板时语音引导“说话比打字方便”
+    nextTick(() => {
+      scrollToBottom();
+      if (!greetedVoice) {
+        greetedVoice = true;
+        if (ttsEnabled.value) speak('小花在呢，哪里不舒服，直接点下面的话筒说给我听就行。', 'greet');
+      }
+    });
+  }
 }
 
 /* ---------- 统一文字输入：自动判定方言 ---------- */
@@ -1011,10 +1022,11 @@ onUnmounted(() => {
         </view>
         <text v-if="micDiag" class="mic-diag">{{ micDiag }}</text>
         <view class="composer-main">
-          <view class="icon-btn" @click="openCamera"><text>📷</text></view>
-          <view class="icon-btn" :class="{ recording }" @click="toggleRecord">
-            <text>{{ recording ? '⏹' : '🎤' }}</text>
+          <view class="icon-btn mic-btn" :class="{ recording }" @click="toggleRecord">
+            <text class="mic-icon">{{ recording ? '⏹' : '🎤' }}</text>
+            <text class="mic-label">{{ recording ? '松开结束' : '点我说话' }}</text>
           </view>
+          <view class="icon-btn" @click="openCamera"><text>📷</text></view>
           <input
             v-model="inputText"
             class="text-input"
@@ -1876,4 +1888,23 @@ onUnmounted(() => {
 .fab { width: 62px; height: 62px; right: 14px; bottom: 92px; }
 .fab-text { font-size: 20px; }
 .fab-sub { font-size: 11px; }
+
+/* 话筒主按钮：最大最醒目，带文字提示 */
+.panel .mic-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  height: 56px;
+  border-radius: 16px;
+  background: #2a82e4;
+  color: #fff;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(42,130,228,0.35);
+}
+.panel .mic-btn.recording { background: #e2483d; box-shadow: 0 2px 10px rgba(226,72,61,0.5); }
+.panel .mic-btn .mic-icon { font-size: 24px; line-height: 1; }
+.panel .mic-btn .mic-label { font-size: 11.5px; line-height: 1.2; margin-top: 2px; color: #fff; font-weight: bold; }
+.panel .composer-main .icon-btn:not(.mic-btn) { width: 48px; height: 56px; font-size: 22px; }
 </style>
