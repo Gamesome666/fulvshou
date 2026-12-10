@@ -51,10 +51,22 @@ class DeepAgent:
         sources: list[str] = []
         index = {"n": 0}
 
-        def emit(phase, name, detail, status="done", evidence=None, elapsed_ms=0):
+        # CTO 六阶段：把内部事件名映射到 S1~S6，供前端思考链逐步展示
+        CTO_STAGE = {
+            "guard": "S1", "plan": "S1", "act": "S4", "verify": "S5",
+            "reflect": "S4", "deliver": "S6",
+        }
+        CTO_STAGE_LABEL = {
+            "S1": "S1 目标与约束", "S2": "S2 约束盘点", "S3": "S3 路径设计",
+            "S4": "S4 执行取证", "S5": "S5 交叉校验", "S6": "S6 结论交付",
+        }
+
+        def emit(phase, name, detail, status="done", evidence=None, elapsed_ms=0, stage=None):
             index["n"] += 1
+            stg = stage or CTO_STAGE.get(phase, "S4")
             step = {
-                "index": index["n"], "phase": phase, "name": name, "detail": detail,
+                "index": index["n"], "stage": stg, "stage_label": CTO_STAGE_LABEL.get(stg, stg),
+                "phase": stg, "name": name, "detail": detail,
                 "status": status, "evidence": [str(x)[:200] for x in (evidence or [])][:8],
                 "elapsed_ms": elapsed_ms, "ts": datetime.now().strftime("%H:%M:%S"),
             }
@@ -75,13 +87,26 @@ class DeepAgent:
 
         profile = self.memory.profile(user_id)
 
-        # ---------- 1 规划 ----------
+        # ---------- 1 规划（S1 目标澄清 / S2 约束盘点 / S3 路径设计）----------
         plan = self._plan(intent, message, device_context, profile, session_id)
-        yield emit("plan", "任务规划", plan["rationale"], evidence=plan["evidence"])
+        # S1 目标澄清
+        yield emit("plan", "目标澄清", f"判定本次意图为「{plan.get('intent_label') or INTENT_LABEL.get(intent, intent)}」，用户诉求：{(message or '（无文字）')[:80]}。", "done",
+                   [f"意图 {intent}", "成功标准：给出可溯源、不越医疗边界的回答"], stage="S1")
+        # S2 约束盘点
+        has_key = config.has_usable_key()
+        mcp_ok = bool(self.mcp.describe().get("available"))
+        try:
+            kb_count = sum(self.kb.stats().values()) if hasattr(self.kb, "stats") else 0
+        except Exception:
+            kb_count = 0
+        yield emit("plan", "约束盘点", f"模型密钥{'可用' if has_key else '不可用（离线）'}，外部MCP{'已连接' if mcp_ok else '未连接'}，知识库{'就绪' if kb_count else '待检'}，按合规边界限制作答。", "done" if has_key else "degraded",
+                   [f"密钥 {'已配置' if has_key else '离线模式'}", f"MCP {'可用' if mcp_ok else '降级'}", "医疗合规：不诊断、不开方"], stage="S2")
+        # S3 路径设计
+        yield emit("plan", "路径设计", plan["rationale"], "done", plan["evidence"], stage="S3")
         if message:
             self.memory.append_turn(session_id, "user", message)
 
-        # ---------- 2 工具执行循环 ----------
+        # ---------- 2 工具执行循环（S4 执行取证）----------
         observations: dict[str, dict] = {}
         for round_idx, tool_name in enumerate(plan["tools"], 1):
             kwargs = self._tool_args(tool_name, intent, request, observations, device_context, session_id, user_id, message)
@@ -91,7 +116,7 @@ class DeepAgent:
             ev = [f"入参 {self._brief(kwargs)}", f"返回 {result.summary}", f"来源 {result.source}"]
             if not result.ok:
                 ev.append("调用失败，进入降级路径")
-            yield emit("act", f"调用 {tool_name}", f"第 {round_idx} 步调用 {tool_name}，用时 {result.elapsed_ms} 毫秒。{result.summary}。", status, ev, result.elapsed_ms)
+            yield emit("act", f"调用 {tool_name}", f"第 {round_idx} 步调用 {tool_name}，用时 {result.elapsed_ms} 毫秒。{result.summary}。", status, ev, result.elapsed_ms, stage="S4")
             for hit in result.data.get("hits", []):
                 if hit.get("id") and hit["id"] not in sources:
                     sources.append(hit["id"])
@@ -104,17 +129,17 @@ class DeepAgent:
             if mcp_ev is None:
                 pass
 
-        # ---------- 3 交叉校验 ----------
+        # ---------- 3 交叉校验（S5）----------
         hit_count = sum(len(o.get("data", {}).get("hits", [])) for o in observations.values())
         gaps = self._gaps(intent, observations, device_context)
         confidence = self._confidence(intent, observations)
         yield emit("verify", "证据校验", f"知识库命中 {hit_count} 条，证据缺口 {len(gaps)} 项。", "degraded" if gaps else "done",
-                   [f"命中 {hit_count} 条", f"置信度 {confidence if confidence is not None else '不适用'}"] + (gaps or ["无缺口"]))
+                   [f"命中 {hit_count} 条", f"置信度 {confidence if confidence is not None else '不适用'}"] + (gaps or ["无缺口"]), stage="S5")
 
         # ---------- 4 反思（仅在线）----------
         reflection = None
         if config.has_usable_key() and hit_count == 0 and intent == "chat":
-            yield emit("reflect", "反思补充", "首轮证据不足，智能体追加一次语义检索。", evidence=["零命中触发补充检索"])
+            yield emit("reflect", "反思补充", "首轮证据不足，智能体追加一次语义检索。", evidence=["零命中触发补充检索"], stage="S4")
             extra = self.kb.search("health_tips", message or "老年养生", top_k=3)
             if extra:
                 observations.setdefault("rag.health", {"data": {}})["data"]["hits"] = extra
@@ -134,7 +159,7 @@ class DeepAgent:
                 if hit_count == 0:
                     mode = "online-restricted"
                     answer = self._no_source_answer(intent, observations, device_context, gaps, message)
-                    yield emit("verify", "依据闸门", "知识库零命中，联网模式也不自由生成，改为未收录说明，防止编造。", "degraded", ["零命中拒答"])
+                    yield emit("verify", "依据闸门", "知识库零命中，联网模式也不自由生成，改为未收录说明，防止编造。", "degraded", ["零命中拒答"], stage="S5")
                 else:
                     system_prompt = build_system_prompt(intent)
                     answer = llm.chat(system_prompt, context_block)
@@ -143,20 +168,20 @@ class DeepAgent:
                         fallback = self._offline_answer(intent, observations, device_context, gaps)
                         mode = "online-restricted"
                         answer = fallback
-                        yield emit("verify", "依据闸门", "模型回答未引用任何知识库编号或读数，已退回有据可查的本地条目，防止无依据生成。", "degraded", ["无引用退回"])
+                        yield emit("verify", "依据闸门", "模型回答未引用任何知识库编号或读数，已退回有据可查的本地条目，防止无依据生成。", "degraded", ["无引用退回"], stage="S5")
             else:
                 mode = "offline"
                 answer = self._offline_answer(intent, observations, device_context, gaps)
         except Exception as exc:
             mode = "offline"
             gaps.append(f"模型调用失败 {type(exc).__name__}")
-            yield emit("reflect", "模型降级", f"模型调用失败，改用本地知识库组织回答。{type(exc).__name__}", "degraded")
+            yield emit("reflect", "模型降级", f"模型调用失败，改用本地知识库组织回答。{type(exc).__name__}", "degraded", stage="S4")
             answer = self._offline_answer(intent, observations, device_context, gaps)
 
         # ---------- 6 输出边界 + 交付 ----------
         masked = self.moderation.mask_output(self._finalize(answer, mode))
         if masked["blocked"]:
-            yield emit("guard", "输出边界处理", f"模型输出命中违禁词，已按边界替换。", "done", [f"命中 {', '.join(masked['hits'][:4])}"])
+            yield emit("guard", "输出边界处理", f"模型输出命中违禁词，已按边界替换。", "done", [f"命中 {', '.join(masked['hits'][:4])}"], stage="S5")
         final_answer = masked["text"]
 
         # 记忆写入
@@ -165,7 +190,7 @@ class DeepAgent:
             self.memory.remember(user_id, f"用户问：{message[:120]}；助手答：{final_answer[:160]}", kind="qa")
 
         yield emit("deliver", "结论交付", f"生成回答，附依据 {len(sources)} 条。模式 {mode}。", "done",
-                   [f"依据 {', '.join(sources[:5]) or '工具摘要'}", f"回答 {len(final_answer)} 字"] + ([reflection] if reflection else []))
+                   [f"依据 {', '.join(sources[:5]) or '工具摘要'}", f"回答 {len(final_answer)} 字"] + ([reflection] if reflection else []), stage="S6")
         yield self._answer_event(final_answer, steps, sources, session_id, intent, mode, confidence,
                                  {name: o.get("data", {}) for name, o in observations.items()})
 
@@ -243,7 +268,7 @@ class DeepAgent:
         available = [n for n in self.registry.names() if n.startswith("mcp.")]
         if not available:
             reason = self.mcp.describe().get("error") or "未配置外部 MCP"
-            yield emit("act", "外部 MCP 尝试", f"方言/识物链路需尝试外部 MCP，当前不可用，改用本地 RAG。原因 {reason}。", "degraded", [reason])
+            yield emit("act", "外部 MCP 尝试", f"方言/识物链路需尝试外部 MCP，当前不可用，改用本地 RAG。原因 {reason}。", "degraded", [reason], stage="S4")
             return None
         return None
 

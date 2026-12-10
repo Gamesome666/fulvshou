@@ -913,7 +913,7 @@ onUnmounted(() => {
               <view class="trace-list">
                 <view v-for="step in msg.steps" :key="step.index" class="step-row" :class="step.status">
                   <view class="step-top">
-                    <text class="stage">{{ step.stage }}</text>
+                    <text class="stage" :class="'stage-' + String(step.stage || 'S4').toLowerCase()">{{ step.stage || 'S4' }}</text>
                     <text class="step-name">{{ step.name }}</text>
                     <text class="step-time">{{ step.ts }}</text>
                   </view>
@@ -1616,8 +1616,17 @@ onUnmounted(() => {
   color: #fff;
   background: #64748b;
   border-radius: 3px;
-  padding: 1px 4px;
+  padding: 1px 5px;
+  flex-shrink: 0;
+  letter-spacing: 0.2px;
 }
+
+.stage-s1 { background: #2a82e4; }
+.stage-s2 { background: #6b7a99; }
+.stage-s3 { background: #0ea5a4; }
+.stage-s4 { background: #30baa1; }
+.stage-s5 { background: #d97706; }
+.stage-s6 { background: #7c3aed; }
 
 .step-name {
   font-size: 10.5px;
